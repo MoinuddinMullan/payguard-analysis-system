@@ -7,7 +7,7 @@ Last updated: 2026-12-10 10:55 IST
 | P0 — Discovery & scaffolding | blocked | 13 Stitch HTML files + spec present; `.env` files ignored; `pip check` → no broken requirements; `check_db.py` ran and reported missing `MONGODB_URI` without printing secrets; live Atlas gate remains blocked | pending |
 | P1 — Backend foundation, auth, RBAC, audit | partial | Project-venv `pytest -q` → 10 passed, 1 skipped; compileall and pip check passed; live Atlas integration is skipped until `MONGODB_URI` is available | pending |
 | P2 — Data layer: generator, import, transactions API | partial | Generator CLI produced a 1,000-row sample; focused test run → 11 passed (P1 10 + P2 generator 1); repeatability, status/label independence, and failure_reason-only-on-FAILED checks pass | pending |
-| P3 — Frontend foundation and Sign In | todo | — | — |
+| P3 — Frontend foundation and Sign In | partial | React/Vite/Tailwind dependencies installed; all 13 routes and demo shell compile with `npm run build`; real API sign-in and route behavior remain pending | pending |
 | P4 — Analytics APIs + core dashboards | todo | — | — |
 | P5 — Machine learning pipeline & lab | todo | — | — |
 | P6 — Fraud workflow & Investigation Center | todo | — | — |
@@ -23,4 +23,4 @@ Last updated: 2026-12-10 10:55 IST
 - See `docs/DECISIONS.md` for additional engineering decisions.
 
 ## Resume here (next concrete step)
-- P1 unit implementation and P2 synthetic generator are verified locally; add live Atlas verification once `MONGODB_URI` is available, then finish P2 with seed pipeline, CSV import, and transaction list/detail/export APIs.
+- P2 generator and P3 scaffold are verified locally. Finish P2 transaction/import APIs and P3 real auth/service wiring; live Atlas gates remain blocked until `MONGODB_URI` is supplied.
