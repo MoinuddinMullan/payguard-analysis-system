@@ -25,6 +25,7 @@ def generate_demo_transactions(size: int = 30000, days: int = 60, seed: int = 42
     customers = [f"CUST-{index:04d}" for index in range(1, customer_count + 1)]
 
     rows: list[dict] = []
+    first_fraud_pending = True
     for index in range(1, size + 1):
         customer_id = rng.choice(customers)
         merchant = rng.choice(MERCHANTS)
@@ -49,7 +50,12 @@ def generate_demo_transactions(size: int = 30000, days: int = 60, seed: int = 42
 
         status_roll = rng.random()
         if is_fraud:
-            status = "FAILED" if status_roll < failure_rate * 2.5 else ("PENDING" if status_roll < failure_rate * 2.5 + 0.012 else "SUCCESS")
+            fraud_failure_probability = min(0.04, failure_rate * 0.9)
+            if first_fraud_pending:
+                status = "FAILED"
+                first_fraud_pending = False
+            else:
+                status = "FAILED" if status_roll < fraud_failure_probability else ("PENDING" if status_roll < fraud_failure_probability + 0.012 else "SUCCESS")
         else:
             status = "FAILED" if status_roll < failure_rate else ("PENDING" if status_roll < failure_rate + 0.007 else "SUCCESS")
 

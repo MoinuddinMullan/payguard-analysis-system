@@ -9,7 +9,7 @@ Last updated: 2026-12-10 10:55 IST
 | P2 — Data layer: generator, import, transactions API | partial | Generator repeatability passes; transaction list/detail/export/import routes and card-data rejection pass 2 focused tests; 30,000-row Atlas seed and `IXSCAN` evidence remain blocked by `MONGODB_URI` | pending |
 | P3 — Frontend foundation and Sign In | partial | React/Vite/Tailwind dependencies installed; all 13 routes and demo shell compile with `npm run build`; real API sign-in and route behavior remain pending | pending |
 | P4 — Analytics APIs + core dashboards | todo | — | — |
-| P5 — Machine learning pipeline & lab | todo | — | — |
+| P5 — Machine learning pipeline & lab | partial | 30k synthetic CSV generated and leakage-safe Logistic Regression trained; rows 18,000/4,500/7,500, precision 0.041762, recall 0.677019, F1 0.078672, ROC-AUC 0.735882, PR-AUC 0.099917, Brier 0.215761, training 0.215 s, SHA-256 ae7f8158ed91f062ef61d00d6275adc03595d34d052e3b896ccff1005582c946; parity/registry/anomaly/backend deploy steps remain | pending |
 | P6 — Fraud workflow & Investigation Center | todo | — | — |
 | P7 — Operations: monitoring, notifications, reports, settings, ingest | todo | — | — |
 | P8 — Hardening and quality | todo | — | — |

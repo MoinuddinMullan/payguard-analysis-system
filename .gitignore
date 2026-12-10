@@ -31,5 +31,6 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 backend/models/*.joblib
 dataset/raw/
+dataset/*.csv
 *.log
 .ipynb_checkpoints/
