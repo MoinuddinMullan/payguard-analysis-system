@@ -18,13 +18,13 @@ Audit date: 2026-12-10
 | P0 Setup | BROKEN | 13 Stitch HTML files exist; `.env.example` files exist; ignored `.env` files verify; P0 `check_db` ran but failed because `MONGODB_URI` is empty. | Live Atlas connectivity is not verifiable until Atlas URI/access is supplied. |
 | P1 Backend core | PARTIAL | `backend/.venv/Scripts/python.exe -m pytest -q`: 10 passed, 1 skipped; compileall and pip check passed. Unit coverage includes auth errors, logout revocation, deactivation, RBAC, settings validation, audit privacy, and error shapes. | Real Atlas integration test is skipped. Health endpoint and `init_db` idempotency still need the Atlas URI. |
 | P2 Data | MISSING | No generator, seed, transaction route/service, import workflow, or transaction API implementation was found. | Dataset layer, CSV import, transaction list/detail/export, and independent calculation tests are absent. |
-| P3 Frontend base | MISSING | `frontend/package.json` is absent; `npm run build` and `npm run check` cannot run. | React/Vite app, routes, sign-in page, design-system build, and shared components are absent. |
-| P4 Analytics pages | MISSING | No analytics routes/services or analytics frontend pages are implemented. | Overview, Explorer, failures, merchants, and customer vertical slices are absent. |
-| P5 ML | MISSING | No measurable `model_metrics`, active model artifacts, training implementation, parity test, or notebooks were found. | Entire ML pipeline and ML Lab are absent. |
-| P6 Fraud workflow | MISSING | No scoring, alert, case lifecycle, disposition, or fraud workflow implementation was found beyond P1 supporting schema definitions. | Fraud and Investigation pages and state-machine behavior are absent. |
-| P7 Operations | MISSING | No simulator, notifications implementation, report builders, or Settings UI were found. | Monitoring, reports, notification workflows, user/API-key operations, and placeholder removal remain. |
-| P8 Hardening | MISSING | Playwright, axe, audit-hardcoded, coverage, security audit, and 14-scenario E2E suite are not established. | Hardening gates and responsive/a11y evidence are absent. |
-| P9 Delivery | MISSING | README and several documentation deliverables are absent or incomplete; no screenshots or final report exist. | Fresh-clone test and final delivery evidence are absent. |
+| P3 Frontend base | PARTIAL | React/Vite/Tailwind shell builds; lint and 3 unit tests pass; 13 routes and real auth context are present. | Playwright sign-in/protected-route verification remains pending. |
+| P4 Analytics pages | PARTIAL | Transaction, overview, failure, customer, merchant, and shared page routes are implemented against real APIs. | End-to-end Atlas verification, Stitch screenshots, and independent-pandas parity remain pending. |
+| P5 ML | PARTIAL | Leakage-safe batch feature module and measured Logistic Regression training CLI exist; a 30k model run produced real metrics. | Parity test, anomaly detector, registry deployment, notebooks, and live model registry persistence remain pending. |
+| P6 Fraud workflow | PARTIAL | Fraud reads, investigation case notes/dispositions, and workflow tests exist. | Manual prediction, append-only rescore, automatic alert/case lifecycle, and browser acceptance remain pending. |
+| P7 Operations | PARTIAL | Monitoring state, read-all notifications, report generation/CSV, settings, and import/ingest routes exist. | PDF export, live simulator write loop, and notification report UX remain pending. |
+| P8 Hardening | PARTIAL | Backend and frontend local suites pass; security middleware and unit checks exist. | Playwright, axe, responsive screenshots, Atlas explains, and fresh security audit remain pending. |
+| P9 Delivery | PARTIAL | README, dataset notes, architecture/API/ML/testing/demo docs, and final report exist. | Screenshots, 14-scenario E2E, and fresh-clone Atlas test remain pending. |
 
 ## Executable results
 
@@ -33,7 +33,8 @@ Audit date: 2026-12-10
 - `git check-ignore`: `.env` files are ignored; `backend/.venv` is ignored; model/joblib, upload, and raw dataset patterns are ignored.
 - `python -m compileall -q app scripts tests`: passed in `backend/.venv`.
 - `python -m pip check`: `No broken requirements found`.
-- `python -m pytest -q`: `10 passed, 1 skipped`.
+- `python -m pytest -q`: `16 passed, 1 skipped`.
+- `npm run check`: lint passed, 3 Vitest tests passed, Vite build passed.
 - `python -m scripts.check_db`: failed with missing URI only; no URI or credentials were printed.
 - `npm run build` / `npm run check`: not runnable because `frontend/package.json` is missing.
 

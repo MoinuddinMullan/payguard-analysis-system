@@ -22,3 +22,15 @@ def list_notifications(
         item.pop("_id", None)
     unread = sum(not item.get("is_read", False) for item in items)
     return {"items": items, "total": len(items), "unread": unread}
+
+
+@router.patch("/read-all")
+def mark_all_read(
+    current_user: dict[str, Any] = Depends(require_permission("notifications:own")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    db["notifications"].update_many(
+        {"recipient_user_id": current_user["id"], "is_read": False},
+        {"$set": {"is_read": True, "read_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc)}},
+    )
+    return {"updated": True}

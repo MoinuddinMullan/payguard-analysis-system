@@ -258,6 +258,14 @@ class InMemoryCollection:
         self._docs = [d for d in self._docs if not _match_filter(d, filt)]
         return _DeleteResult(before - len(self._docs))
 
+    def update_many(self, filt: dict[str, Any], update: dict[str, Any]) -> _UpdateResult:
+        modified = 0
+        for d in self._docs:
+            if _match_filter(d, filt):
+                _apply_update(d, update, is_insert=False)
+                modified += 1
+        return _UpdateResult(modified, modified)
+
     def distinct(self, field: str, filt: dict[str, Any] | None = None) -> list[Any]:
         filt = filt or {}
         vals = []
