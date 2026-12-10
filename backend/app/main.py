@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from app.config import get_settings
 from app.database.indexes import ensure_collections_and_indexes
 from app.database.mongodb import close_client, get_db, ping_db
-from app.routes import audit, auth, health, users
+from app.routes import audit, auth, health, transactions, users
 from app.routes import settings as settings_routes
 from app.security.auth import verify_password_hashing_works
 from app.utils.errors import error_payload, register_exception_handlers
@@ -120,6 +120,7 @@ def create_app() -> FastAPI:
     app.include_router(users.router, prefix=api_prefix)
     app.include_router(settings_routes.router, prefix=api_prefix)
     app.include_router(audit.router, prefix=api_prefix)
+    app.include_router(transactions.router, prefix=api_prefix)
 
     return app
 

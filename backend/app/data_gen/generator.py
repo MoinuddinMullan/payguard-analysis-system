@@ -75,7 +75,7 @@ def generate_demo_transactions(size: int = 30000, days: int = 60, seed: int = 42
             "transaction_status": status,
             "failure_reason": failure_reason,
             "latency_ms": rng.randint(60, 1800) if rng.random() < 0.8 else None,
-            "transaction_location": json.dumps({"state": state, "city": None}),
+            "transaction_location": {"state": state, "city": None},
             "account_age_days": max(1, int(rng.lognormvariate(4.8, 1.1))),
             "previous_transaction_count": rng.randint(0, 250),
             "is_fraud": is_fraud,
