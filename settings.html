@@ -1,0 +1,241 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings — PayGuard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#78A69A',
+        'on-primary': '#1C2E2D',
+        'primary-deep': '#243B3A',
+        'on-primary-deep': '#FFFFFF',
+        'accent-mint': '#A9C4D0',
+        'surface': '#F4F6F3',
+        'on-surface': '#34413F',
+        'surface-secondary': '#FFFFFF',
+        'on-surface-secondary': '#34413F',
+        'sidebar': '#243B3A',
+        'on-sidebar': '#D8E2DC',
+        'card': '#FFFFFF',
+        'on-card': '#34413F',
+        'card-elevated': '#F9FAF8',
+        'on-card-elevated': '#34413F',
+        'info': '#A9C4D0',
+        'on-info': '#1E323B',
+        'warning': '#E6C99A',
+        'on-warning': '#4A3614',
+        'danger': '#D98E89',
+        'on-danger': '#4D1F1C',
+        'ml-purple': '#5E6B8A',
+        'on-ml-purple': '#FFFFFF',
+        'text-primary': '#34413F',
+        'text-secondary': '#5B6762',
+        'text-muted': '#7D8984',
+        'border-subtle': '#E5EAE5',
+        'border-active': '#78A69A',
+        'teal-tint': '#E8F1EE',
+        'on-teal-tint': '#243B3A',
+        'danger-tint': '#F9ECEB',
+        'on-danger-tint': '#8C3B36',
+        'warning-tint': '#F8F1E3',
+        'on-warning-tint': '#735320',
+        'info-tint': '#EAF1F5',
+        'on-info-tint': '#2C4A59',
+        'purple-tint': '#ECEFF5',
+        'on-purple-tint': '#3B4661',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '14px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '28px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'metric': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['30px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'metric-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'metric-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '160ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20; display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .sidebar-collapsed .nav-label, .sidebar-collapsed .brand-text { display: none; }
+    .sidebar-collapsed { width: 68px; }
+  </style>
+</head>
+<body class="bg-surface text-text-primary font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside id="app-sidebar" class="hidden lg:flex flex-col w-[250px] shrink-0 bg-sidebar text-on-primary-deep min-h-[1024px] transition-[width] duration-surface-enter" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="h-16 px-4 flex items-center justify-between border-b border-white/10">
+        <a href="../02-overview/OverviewDashboard.html" class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 2.5L4.5 5.8V11.6C4.5 16.6 7.7 21.1 12 22.5C16.3 21.1 19.5 16.6 19.5 11.6V5.8L12 2.5Z" stroke="#FFFFFF" stroke-width="1.7" stroke-linejoin="round"></path>
+              <path d="M8.5 12.2L10.8 14.5L15.6 9.6" stroke="#78A69A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </div>
+          <div class="brand-text truncate">
+            <span class="font-headline text-headline-sm text-on-primary-deep block leading-none">PayGuard</span>
+            <span class="font-label text-label-sm text-on-sidebar block mt-0.5">Payment Intelligence</span>
+          </div>
+        </a>
+        <button id="sidebar-collapse-btn" type="button" aria-label="Toggle sidebar" class="p-1.5 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10 cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
+        </button>
+      </div>
+      <nav class="flex-1 py-4 px-2.5 flex flex-col gap-1" aria-label="Primary navigation">
+        <a href="../02-overview/OverviewDashboard.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">dashboard</span><span class="nav-label font-label text-label-md">Overview</span></a>
+        <a href="../03-transactions/TransactionExplorer.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">receipt_long</span><span class="nav-label font-label text-label-md">Transactions</span></a>
+        <a href="../04-payment-failures/PaymentFailureAnalytics.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">analytics</span><span class="nav-label font-label text-label-md">Payment Analytics</span></a>
+        <a href="../05-fraud-detection/FraudDetectionDashboard.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">security</span><span class="nav-label font-label text-label-md">Fraud Detection</span></a>
+        <a href="../06-investigation-center/InvestigationCenter.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">fact_check</span><span class="nav-label font-label text-label-md">Investigation Center</span></a>
+        <a href="../07-customer-intelligence/CustomerIntelligence.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">group</span><span class="nav-label font-label text-label-md">Customer Intelligence</span></a>
+        <a href="../08-merchant-analytics/MerchantAnalytics.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">storefront</span><span class="nav-label font-label text-label-md">Merchant Analytics</span></a>
+        <a href="../09-ml-model-lab/MLModelLab.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">model_training</span><span class="nav-label font-label text-label-md">ML Model Lab</span></a>
+        <a href="../10-realtime-monitoring/RealTimeMonitoring.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">sensors</span><span class="nav-label font-label text-label-md">Real-Time Monitoring</span></a>
+        <a href="../11-reports-insights/ReportsInsights.html" class="flex items-center gap-3 px-3 py-2 rounded text-on-sidebar hover:text-on-primary-deep hover:bg-white/10"><span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">summarize</span><span class="nav-label font-label text-label-md">Reports &amp; Insights</span></a>
+        <a href="../13-settings/Settings.html" class="flex items-center gap-3 px-3 py-2 rounded bg-white/10 text-on-primary-deep border-l-2 border-primary"><span class="material-symbols-outlined text-[19px] text-primary shrink-0" aria-hidden="true">settings</span><span class="nav-label font-label text-label-md font-semibold">Settings</span></a>
+      </nav>
+      <div class="p-3 border-t border-white/10">
+        <div class="flex items-center gap-2 px-2.5 py-2 rounded bg-white/5">
+          <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+          <span class="nav-label text-body-sm text-on-sidebar truncate">Demo Environment · INR</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-16 bg-card border-b border-border-subtle sticky top-0 z-30 px-gutter-lg flex items-center justify-between gap-gutter-md">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-body-sm">
+          <span class="text-text-secondary hidden sm:inline">PayGuard</span>
+          <span class="text-text-muted hidden sm:inline">/</span>
+          <span class="font-headline text-headline-sm text-text-primary">Settings</span>
+        </nav>
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-full bg-teal-tint border border-primary/40 flex items-center justify-center font-label text-label-md text-on-teal-tint">AM</div>
+          <span class="font-label text-label-md text-text-primary hidden sm:inline">Alex Morgan</span>
+        </div>
+      </header>
+
+      <main class="flex-1 p-page-margin max-w-6xl w-full mx-auto flex flex-col gap-gutter-lg">
+        <div>
+          <h1 class="font-headline text-headline-lg text-text-primary">Settings</h1>
+          <p class="text-body-md text-text-secondary text-balance mt-1">Manage your analyst profile, security, risk thresholds, ML configuration, API keys, and audit logs.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <aside class="lg:col-span-3 bg-card border border-border-subtle rounded-md p-2 shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-1 text-label-md font-label">
+            <a href="#profile" class="px-3 py-2 rounded bg-teal-tint text-on-teal-tint font-semibold">My Profile</a>
+            <a href="#security" class="px-3 py-2 rounded text-text-secondary hover:bg-card-elevated hover:text-text-primary">Account Security</a>
+            <a href="#notifications" class="px-3 py-2 rounded text-text-secondary hover:bg-card-elevated hover:text-text-primary">Notification Preferences</a>
+            <a href="#users" class="px-3 py-2 rounded text-text-secondary hover:bg-card-elevated hover:text-text-primary">User Management &amp; Roles</a>
+            <a href="#thresholds" class="px-3 py-2 rounded text-text-secondary hover:bg-card-elevated hover:text-text-primary">Risk Thresholds &amp; ML</a>
+            <a href="#api" class="px-3 py-2 rounded text-text-secondary hover:bg-card-elevated hover:text-text-primary">API Configuration</a>
+            <a href="#audit" class="px-3 py-2 rounded text-text-secondary hover:bg-card-elevated hover:text-text-primary">Audit Logs</a>
+          </aside>
+
+          <div class="lg:col-span-9 flex flex-col gap-gutter-md">
+            <section id="profile" class="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-4">
+              <h2 class="font-headline text-headline-md text-text-primary">My Profile</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label class="flex flex-col gap-1"><span class="font-label text-label-md text-text-secondary">Full Name</span><input type="text" value="Alex Morgan" class="px-3 py-2 rounded bg-surface border border-border-subtle text-body-md text-text-primary"></label>
+                <label class="flex flex-col gap-1"><span class="font-label text-label-md text-text-secondary">Role</span><input type="text" value="Senior Financial Analyst" readonly class="px-3 py-2 rounded bg-surface border border-border-subtle text-body-md text-text-secondary"></label>
+              </div>
+              <div class="flex justify-end gap-2 pt-2 border-t border-border-subtle">
+                <button type="button" class="px-4 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated">Cancel</button>
+                <button type="button" class="px-4 py-2 rounded bg-primary-deep text-on-primary-deep text-label-md font-label hover:opacity-95">Save Profile</button>
+              </div>
+            </section>
+
+            <section id="thresholds" class="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-4">
+              <h2 class="font-headline text-headline-md text-text-primary">Risk Threshold &amp; Model Configuration</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-body-sm">
+                <label class="flex flex-col gap-1"><span class="font-label text-label-md text-text-secondary">High-Risk Flag Threshold (0–100)</span><input type="number" value="75" class="px-3 py-2 rounded bg-surface border border-border-subtle text-text-primary tabular-nums"></label>
+                <label class="flex flex-col gap-1"><span class="font-label text-label-md text-text-secondary">Critical Escalation Threshold</span><input type="number" value="90" class="px-3 py-2 rounded bg-surface border border-border-subtle text-text-primary tabular-nums"></label>
+              </div>
+            </section>
+
+            <section id="api" class="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3">
+              <h2 class="font-headline text-headline-md text-text-primary">API Configuration</h2>
+              <p class="text-body-sm text-text-secondary">API secrets are masked at rest and never displayed in plain text.</p>
+              <div class="p-3.5 rounded bg-card-elevated border border-border-subtle flex items-center justify-between gap-2">
+                <div>
+                  <span class="font-label text-label-md text-text-primary block">FastAPI Production Webhook Key</span>
+                  <span class="font-mono text-mono-sm text-text-secondary">pg_live_••••••••••••••••••••9f2a</span>
+                </div>
+                <button type="button" class="px-3 py-1.5 rounded bg-danger-tint text-on-danger-tint font-label text-label-md">Rotate Key</button>
+              </div>
+            </section>
+
+            <section id="audit" class="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3">
+              <h2 class="font-headline text-headline-md text-text-primary">Recent Audit Logs</h2>
+              <div class="text-body-sm divide-y divide-border-subtle">
+                <div class="py-2.5 flex justify-between"><span class="text-text-primary">Alex Morgan deployed XGBoost v2.4.1</span><span class="font-mono text-mono-sm text-text-secondary">09 Dec 2026, 00:12 IST</span></div>
+                <div class="py-2.5 flex justify-between"><span class="text-text-primary">Risk threshold updated (70 → 75)</span><span class="font-mono text-mono-sm text-text-secondary">08 Dec 2026, 18:45 IST</span></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script>
+    document.getElementById('sidebar-collapse-btn').addEventListener('click', () => {
+      document.getElementById('app-sidebar').classList.toggle('sidebar-collapsed');
+    });
+  </script>
+
+
+</body></html>
