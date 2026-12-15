@@ -33,6 +33,7 @@ import { useToast } from '../context/ToastContext'
 import { useViewMode } from '../context/ViewModeContext'
 import { useApi } from '../hooks/useApi'
 import { usePermissions } from '../hooks/usePermissions'
+import { useAuth } from '../context/AuthContext'
 import { getOverview } from '../services/analyticsService'
 import { downloadReport, generateReport } from '../services/reportService'
 import { CHART_COLORS } from '../utils/chartColors'
@@ -57,6 +58,7 @@ const STATUS_DONUT_COLOR = {
 }
 
 export default function Overview() {
+  const auth = useAuth()
   const filters = useFilters()
   const navigate = useNavigate()
   const toast = useToast()
@@ -248,6 +250,12 @@ export default function Overview() {
           </>
         }
       />
+
+      {auth?.user?.role === 'company' && (
+        <p className="text-body-sm text-text-secondary">
+          Risk checks come from PayGuard's general model, which was trained on demo data. They are warning signs, not proof.
+        </p>
+      )}
 
       {data?.scope && <ScopeNote scope={data.scope} />}
 

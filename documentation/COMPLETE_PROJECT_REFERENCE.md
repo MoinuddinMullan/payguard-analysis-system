@@ -47,7 +47,7 @@ PayGuard separates **payment operational reliability** (success vs. failure rate
    - Every scoring run appends separate `supervised_fraud_probability` and `unsupervised_anomaly` rows to `fraud_predictions` and refreshes the derived `transactions.latest_prediction` cache (`D-32`).
    - When `risk_score >= risk.high_min` (default `70`, `CRITICAL` at `>= 90`) or `anomaly_percentile >= 99.5`, PayGuard creates or escalates a deduplicated alert (`1:1` unique on `transaction_id` in `fraud_alerts`).
    - New alerts place an automatic `FLAGGED` risk hold on `SUCCESS`/`PENDING` transactions (preserving `status_before_flag`; `FAILED` stays `FAILED`), open an `investigation_cases` record when `severity >= cases.auto_create_min_severity`, notify subscribed roles, and log audit records.
-   - Analysts (`fraud_analyst` / `admin`) transition cases through the state machine (`OPEN -> UNDER_REVIEW -> CONFIRMED_FRAUD | FALSE_POSITIVE -> CLOSED`), attach notes (`<= 200`), and supply a `>= 10`-character reason for dispositions (`FALSE_POSITIVE` restores `status_before_flag`; both write back `transactions.is_fraud` with `label_source="analyst_confirmed"` without triggering automatic retraining).
+   - `admin` and `company` reviewers transition own-scoped cases through the state machine (`OPEN -> UNDER_REVIEW -> CONFIRMED_FRAUD | FALSE_POSITIVE -> CLOSED`), attach notes (`<= 200`), and supply a `>= 10`-character reason for dispositions (`FALSE_POSITIVE` restores `status_before_flag`; both write back `transactions.is_fraud` with `label_source="analyst_confirmed"` without triggering automatic retraining).
 
 ---
 
@@ -64,36 +64,16 @@ PayGuard separates **payment operational reliability** (success vs. failure rate
 
 ## 3. Roles, Permissions & Role-Based Dashboard Behaviour
 
-The single permission authority is `ROLE_PERMISSIONS` in [backend/app/security/permissions.py](file:///d:/moin/PayGuard/backend/app/security/permissions.py) (`24` total permission strings across `4` roles).
+The single permission authority is `ROLE_PERMISSIONS` in [backend/app/security/permissions.py](file:///d:/moin/PayGuard/backend/app/security/permissions.py). Multi-company PayGuard defines exactly two roles: `admin` and `company`.
 
 ### 3.1 Full Permission Matrix
 
-| Permission | `admin` (Admin User) | `fraud_analyst` (Priya Nair) | `financial_analyst` (Alex Morgan) | `viewer` (Viewer User) |
-|---|---|---|---|---|
-| `transactions:read` | Yes | Yes | Yes | No (`403`) |
-| `transactions:export` | Yes | Yes | Yes | No (`403`) |
-| `transactions:import` | Yes | No (`403`) | No (`403`) | No (`403`) |
-| `analytics:read` | Yes | Yes | Yes | Yes |
-| `customers:read` | Yes | Yes | Yes | No (`403`) |
-| `fraud:read` | Yes | Yes | Yes | No (`403`) |
-| `fraud:predict` | Yes | Yes | No (`403`) | No (`403`) |
-| `cases:read` | Yes | Yes | Yes | No (`403`) |
-| `cases:write` | Yes | Yes | No (`403`) | No (`403`) |
-| `cases:disposition` | Yes | Yes | No (`403`) | No (`403`) |
-| `models:read` | Yes | Yes | Yes | No (`403`) |
-| `models:train` | Yes | Yes | No (`403`) | No (`403`) |
-| `models:deploy` | Yes | No (`403`) | No (`403`) | No (`403`) |
-| `monitoring:read` | Yes | Yes | Yes | No (`403`) |
-| `monitoring:control` | Yes | Yes | No (`403`) | No (`403`) |
-| `reports:read` | Yes | Yes | Yes | Yes |
-| `reports:generate` | Yes | Yes | Yes | No (`403`) |
-| `settings:read` | Yes | Yes | Yes | Yes |
-| `settings:write` | Yes | No (`403`) | No (`403`) | No (`403`) |
-| `profile:write` | Yes | Yes | Yes | Yes |
-| `users:manage` | Yes | No (`403`) | No (`403`) | No (`403`) |
-| `audit:read_all` | Yes | No (own only) | No (own only) | No (own only) |
-| `audit:read_own` | Yes | Yes | Yes | Yes |
-| `notifications:own` | Yes | Yes | Yes | Yes |
+| Permission | `admin` | `company` |
+|---|---|---|
+| Analytics, transactions, customers, fraud, cases, reports, monitoring, settings/profile, own audit, notifications | Yes | Yes, own company only |
+| Import, own connection/push key | Yes for any company | Yes for own company |
+| Company management | Yes | No |
+| Models, global settings, whole-platform audit | Yes | No |
 
 ### 3.2 How Each Role Sees the Dashboard & Workspace
 
@@ -101,14 +81,14 @@ The single permission authority is `ROLE_PERMISSIONS` in [backend/app/security/p
   - Sees all **11 Sidebar nav items** + Notifications + Settings (**all 7 tabs**, including **User Management & Roles**, **API Configuration**, **Risk Thresholds & ML** editable, and workspace-wide **Audit Logs**).
   - Full control across `Overview` (incl. `Export Dashboard`, `View All Transactions`, `Recent Transactions`, `Latest Fraud Alerts`), `Transactions` (`Upload CSV`, `Columns`, `Export CSV`, `Open Investigation`), `Fraud Detection` (score transactions + open cases), `Investigation Center` (assign, notes, `Confirm Fraud`/`Mark False Positive`, close/reopen), `ML Model Lab` (`Train Models` + `Deploy Selected Model`), `Live Monitoring` (`Pause/Resume`, `1x/2x`), and `Reports` (`Generate Report`).
 
-- **`fraud_analyst` (`priya.nair@example.com`):**
+- **Legacy role migration:**
   - Sees all **11 Sidebar nav items** (`Settings` shows **5 tabs** — `User Management & Roles` and `API Configuration` are hidden/forbidden; `Risk Thresholds & ML` is **read-only**; `Audit Logs` shows own actions only).
   - Can upload? **No** (`Upload CSV` hidden on `Transactions`; `403` on `/transactions/upload`). Can export transactions & alerts (`transactions:export`, `fraud:read`).
   - Full operational powers on **Fraud & Investigations**: inline `Score` (`fraud:predict`), `Investigate` (`cases:write`), `Start Review`, `Release`, `Add Investigation Note`, `Mark False Positive`, `Confirm Fraud`, `Close Case`, `Reopen Case` (`cases:disposition`).
   - On **ML Lab**: can `Train Models` (`models:train`) and `Download Results`, **cannot deploy** (`Deploy Selected Model` hidden; `403` on `/models/{id}/deploy`).
   - On **Live Monitoring**: can `Pause/Resume Monitoring` and change speed (`monitoring:control`).
 
-- **`financial_analyst` (`alex.morgan@example.com`):**
+- **Company role:**
   - Sees all **11 Sidebar nav items**, Topbar global search, Live pill, Notifications, and **5 Settings tabs** (read-only global risk settings, own audit logs).
   - Can read & export analytics, transactions, customers, merchants, fraud alerts, ML comparisons, and can **generate & export Reports** (`reports:generate`).
   - **Strict Read-Only on Operational Controls:**
@@ -118,7 +98,7 @@ The single permission authority is `ROLE_PERMISSIONS` in [backend/app/security/p
     - `ML Lab`: `Train Models` button is disabled with role tooltip; `Deploy Selected Model` is hidden.
     - `Live Monitoring`: `Pause/Resume` & `Speed` controls hidden (views simulated stream + `Clear View` only).
 
-- **`viewer` (`viewer@example.com`):**
+- **Company role (read-only or scoped actions):**
   - Sees only **5 Sidebar nav items**: `Overview`, `Payment Analytics`, `Merchant Analytics`, `Reports & Insights`, `Settings` (+ Topbar `Notifications`). Topbar hides global TXN search input and live simulator pill.
   - **`Overview` Dashboard Trimming (Enforced Server-Side & UI):**
     - Both backend `get_overview_analytics` and frontend omit `recent_transactions` and `latest_alerts`, hide `Export Dashboard` (`!reports:generate`), and hide `View All Transactions` (`!transactions:read`). Top Merchants and aggregate KPIs/charts still render.
@@ -152,7 +132,7 @@ The single permission authority is `ROLE_PERMISSIONS` in [backend/app/security/p
 | 3 | **Transaction Explorer** ([TransactionExplorer.jsx](file:///d:/moin/PayGuard/frontend/src/pages/TransactionExplorer.jsx)) | `/transactions` (`transactions:read`) | Calls `GET /api/transactions`, `/meta/filter-options`, `/transactions/{id}`, `/transactions/imports`. Buttons: `Upload CSV` (`transactions:import` -> modal with drag/file input, `data_source` select, `score_after_import` checkbox, `Start Import`, polls batch status, `Download Errors CSV` link), `Columns` popover (persists column visibility in `localStorage`), `Export CSV (N)` (`transactions:export` -> `ConfirmDialog` if `> 100k` rows), 5 clickable Status Summary chips (`Total`, `SUCCESS`, `FAILED`, `PENDING`, `FLAGGED`), `FilterBar` (`search`, merchant, method, status, risk band, source, min/max ₹ amount, `Reset Filters`), sortable paginated `DataTable`, row click / `Inspect` -> `DetailDrawer` showing full metadata, stored-timestamp timeline, prediction history, alert & `Open Investigation Case` (`cases:write`) button. |
 | 4 | **Payment Failure Intelligence** ([PaymentFailureIntelligence.jsx](file:///d:/moin/PayGuard/frontend/src/pages/PaymentFailureIntelligence.jsx)) | `/payment-analytics` (`analytics:read`) | Calls `GET /api/analytics/failures`. Buttons: `Drill-down Failed TXNs` (`transactions:read` -> `/transactions?status=FAILED&...`), `Export Failure Report` (`reports:generate` -> generates & downloads `PAYMENT_FAILURE_ANALYSIS` CSV), Heatmap view toggle (`Hourly (IST)` vs `Day × Hour`), `FilterBar` (method, category, reason incl. `Unspecified`, state, `Reset Filters`), plus clickable reason/provider drill-down links. Charts: Daily failure-rate `LineChart` (highlighting mean+$2\sigma$ spikes), rule-based `Data-Driven Insights` cards (`insights_service`), 12 two-hour IST CSS heatmap (`insufficient data` below `min_cell_volume`), Payment Provider Performance (`avg latency_ms`), Failed Merchants & Category `BarChart`. |
 | 5 | **Fraud Detection Intelligence** ([FraudDetection.jsx](file:///d:/moin/PayGuard/frontend/src/pages/FraudDetection.jsx)) | `/fraud-detection` & `/fraud` (`fraud:read`) | Calls `GET /api/analytics/fraud` + `/fraud/alerts`. Shows `D-27` split provenance banner & live `risk_bands` captions (`Risk Score >= high_min`). Buttons: window date range select, `Export Alerts` (`ExportButton` -> CSV), inline `Score` form (`fraud:predict` -> calls `POST /fraud/predict`), alert filters (`search`, `severity`, `status` displaying `OPEN` as `Pending Review`, `alert_source`), row click/`Inspect` -> `DetailDrawer` with `top_factors` (*statistical associations*), and `Investigate` / `{case_id}` (`cases:write` -> opens/links `/investigations?case=...`). Charts: Recharts `ScatterChart` (risk vs amount, shape + color per risk band, live threshold `ReferenceLine`s), Breakdown cards (by method & category), and Anomaly Score 10-bin `BarChart`. |
-| 6 | **Investigation Center** ([InvestigationCenter.jsx](file:///d:/moin/PayGuard/frontend/src/pages/InvestigationCenter.jsx)) | `/investigations` (`cases:read`) | Polls `GET /api/investigations` every `30s` (pauses when tab hidden) + loads `GET /api/investigations/{case_id}`. Two-pane layout: left Queue (`All Open`, `Under Review`, `Critical Priority`, `All Cases`; priority/assignee/search filters; pagination); right Case Detail (header, SLA breach status, anonymized Customer & Device/Geo summaries, ML supervised + anomaly explanations). Controls & Buttons: `Assigned Analyst` select, `Priority` select, `Start Review`, `Release`, `Add Investigation Note` (`NoteForm` -> `POST /notes`, `cases:write`), **`Mark False Positive`**, **`Confirm Fraud`**, **`Close Case`**, **`Reopen Case`** (`cases:disposition` required — rendered disabled with explanatory tooltip for `financial_analyst`). Dispositions/Reopen open `ConfirmDialog` enforcing `>= 10`-char reason and handle `409 STALE_CASE_UPDATE` by auto-refreshing. |
+| 6 | **Investigation Center** ([InvestigationCenter.jsx](file:///d:/moin/PayGuard/frontend/src/pages/InvestigationCenter.jsx)) | `/investigations` (`cases:read`) | Polls `GET /api/investigations` every `30s` (pauses when tab hidden) and loads `GET /api/investigations/{case_id}`. Company users are auto-assigned and cannot edit assignee controls. Human dispositions require a `>= 10`-character reason and are scoped to the owning company. |
 | 7 | **Customer Intelligence** ([CustomerIntelligence.jsx](file:///d:/moin/PayGuard/frontend/src/pages/CustomerIntelligence.jsx)) | `/customers` (`customers:read`) | Calls `GET /api/analytics/customers` & `/analytics/customers/{id}`. Zero PII (anonymized `CUST-####` & coarse state/city only). 4 KPIs (`Active Customers`, `Repeated Failure Customers >=3 in 7d`, `Unusual Behaviour Patterns` using live rules, `Avg Txns/Customer`), Customer Risk Segmentation bars, Device Usage Distribution, New vs Returning split, searchable/sortable `DataTable`, and right-side/drawer `Anonymized Profile` showing account age, primary region, linked devices (+ new count), open investigation links, and recent transactions. |
 | 8 | **Merchant Performance Intelligence** ([MerchantAnalytics.jsx](file:///d:/moin/PayGuard/frontend/src/pages/MerchantAnalytics.jsx)) | `/merchants` (`analytics:read`) | Calls `GET /api/analytics/merchants` & `/analytics/merchants/{id}`. Controls: search, `MerchantCategory` select, `Show elevated-failure merchants only` checkbox (`Reset Filters`), clickable `Elevated Failure Rate` KPI card toggle. 5 KPIs (`Total`, `Active`, `Merchant Value`, `Pooled Success Rate`, `Elevated Failure Count`), Recharts Comparison & Category `BarChart`s, sortable paginated `Merchant Directory & Reliability` table showing `Fraud Alert Rate` (`alerted / scored`, tooltip explanation), and merchant drill-down drawer (daily trend, failure reasons, top methods). |
 | 9 | **ML Model Intelligence Lab** ([MLModelLab.jsx](file:///d:/moin/PayGuard/frontend/src/pages/MLModelLab.jsx)) | `/ml-lab` (`models:read`) | Calls `GET /api/models`, `/models/datasets`, `POST /models/train`, `/models/experiments/{id}` (`2s` polling while `QUEUED`/`RUNNING`), `GET /models/compare`, `POST /models/{id}/deploy`. Buttons: `Download Results` (CSV), `Deploy Selected Model` (`models:deploy` -> `ConfirmDialog` requiring deployment note), `Train Models` (`models:train`), model checkboxes (`Logistic Regression`, `Decision Tree`, `Random Forest`, `XGBoost`, `K-Nearest Neighbors`, `Isolation Forest`, `Local Outlier Factor`, `DBSCAN`), `Include analyst-confirmed labels` toggle, Test Strategy select (shows random-split temporal leakage warning when `stratified_cv` selected), `Supervised` / `Anomaly (Benchmark)` comparison tabs, selectable model cards (`DBSCAN` marked `OFFLINE ONLY`), 2×2 Confusion Matrix + `decision_threshold` explanation, Top Feature Importance, and Recharts `ROC` / `PR` `LineChart` toggle. |

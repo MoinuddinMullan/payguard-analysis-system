@@ -24,4 +24,4 @@ Last updated: 2026-12-13 18:35 IST
 - See `docs/DECISIONS.md` for additional engineering decisions.
 
 ## Resume here (next concrete step)
-- Enable sandbox local-network access, then run `python -m pytest tests/unit/test_multicompany_m1.py -q` and the M1/M0 gates. Static M1 cleanup removed remaining retired four-role references in backend/frontend code, but this change is not yet test- or commit-verified.
+- Multi-company upgrade M0-M8 implementation is complete. Known environment-only gap: `backend/.env` Atlas URI credentials must be percent-encoded; rerun Atlas integration and live migration/seed there. The complete unit suite and Playwright suite pass in test/in-memory mode.

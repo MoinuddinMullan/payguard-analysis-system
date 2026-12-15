@@ -12,7 +12,7 @@ Track progress across phases `M0`–`M8`. A phase is marked `done` only after it
 | M5 Admin backend | `done` | `pytest tests/unit/test_multicompany_m5.py -q`: **1 passed** · company overview/list/detail, masked connections, pause/reactivate, reset-password, and push/gateway controls implemented. |
 | M6 Frontend | `done` | `npm run check`: ESLint green, Vitest **26 passed**, Vite build green (`320.64 kB` gzip) · routes/pages for register, My data, history, companies and company detail added. |
 | M7 Cleanup | `done` | `CLEANUP_REPORT.md` created · `knip` identified `src/App.css` plus unused exports · dependency/tool references checked · proven unused `App.css` deleted · retired global-key UI removed · all gates rerun after cleanup. |
-| M8 Full QA and docs | `pending` | — |
+| M8 Full QA and docs | `done` | Backend unit suite: **38 passed** · Playwright: **12 passed** (`3.7m`) · hardcoded mockup audit: **0 hits** · frontend lint/Vitest/build green · pip-audit 0 known vulnerabilities · npm audit 0 vulnerabilities · Atlas integration remains blocked by the existing unescaped `MONGODB_URI`; unit and E2E suites run against test/in-memory databases. |
 
 ---
 

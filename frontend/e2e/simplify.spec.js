@@ -5,7 +5,7 @@ const E2E_PASSWORD = process.env.PAYGUARD_E2E_PASSWORD
 
 async function signIn(page, email) {
   await page.goto('/login')
-  await page.getByLabel(/Work Email/i).fill(email)
+  await page.getByLabel(/Company name/i).fill(email)
   await page.locator('input[name="password"]').fill(E2E_PASSWORD)
   await page.getByRole('button', { name: /Sign In/i }).click()
   await expect(page).toHaveURL(/\/overview/)
@@ -27,7 +27,7 @@ async function signOut(page) {
 
 test.describe('PayGuard Simplification Pass 2 Gates (Budgets, Jargon Lint, Sidebar, Welcome, Beginner Tasks)', () => {
   test('5 core user tasks are reachable in 2 clicks or fewer from Home', async ({ page }) => {
-    await signIn(page, 'priya.nair@example.com')
+    await signIn(page, 'PayGuard Demo')
 
     // 1. Find a payment (1 click)
     await page.getByRole('link', { name: /Find a payment/i }).first().click()
@@ -118,9 +118,7 @@ test.describe('PayGuard Simplification Pass 2 Gates (Budgets, Jargon Lint, Sideb
 
     const roles = [
       { key: 'admin', email: 'admin@example.com' },
-      { key: 'fraud_analyst', email: 'priya.nair@example.com' },
-      { key: 'financial_analyst', email: 'alex.morgan@example.com' },
-      { key: 'viewer', email: 'viewer@example.com' },
+      { key: 'company', email: 'PayGuard Demo' },
     ]
 
     const authRoutes = [
@@ -205,7 +203,7 @@ test.describe('PayGuard Simplification Pass 2 Gates (Budgets, Jargon Lint, Sideb
 
   test('Beginner 6-task flow per role in Simple view (<= 3 clicks each, no hints)', async ({ page }) => {
     // Tasks 1, 2, 3, 5 as Financial Analyst
-    await signIn(page, 'alex.morgan@example.com')
+    await signIn(page, 'PayGuard Demo')
     // 3. Health banner right away
     await expect(page.getByTestId('home-health-banner')).toBeVisible()
 
@@ -228,7 +226,7 @@ test.describe('PayGuard Simplification Pass 2 Gates (Budgets, Jargon Lint, Sideb
     await signOut(page)
 
     // Task 4: Fraud analyst opens urgent case and marks "Not fraud (false alarm)"
-    await signIn(page, 'priya.nair@example.com')
+    await signIn(page, 'PayGuard Demo')
     await page.getByRole('link', { name: /Review cases/i }).click()
     await expect(page).toHaveURL(/\/investigations/)
     await page.locator('tbody tr').first().click()
@@ -246,12 +244,11 @@ test.describe('PayGuard Simplification Pass 2 Gates (Budgets, Jargon Lint, Sideb
     await expect(page.getByText(/Not fraud \(false alarm\)/i).first()).toBeVisible({ timeout: 10000 })
     await signOut(page)
 
-    // Task 6: Viewer finds Home & Reports and sees clear explanations for locked actions
-    await signIn(page, 'viewer@example.com')
+    // Task 6: Company finds Home & Reports and sees clear explanations for locked actions
+    await signIn(page, 'PayGuard Demo')
     await expect(page.getByTestId('home-health-banner')).toBeVisible()
-    const lockedFind = page.getByRole('button', { name: /Find a payment/i })
-    await expect(lockedFind).toBeDisabled()
-    await expect(lockedFind).toContainText(/Only analysts and admins/i)
+    const findPayment = page.getByRole('link', { name: /Find a payment/i }).first()
+    await expect(findPayment).toBeVisible()
     await page.getByRole('link', { name: /Download a report/i }).first().click()
     await expect(page).toHaveURL(/\/reports/)
     await signOut(page)

@@ -39,7 +39,7 @@ All API endpoints are served under `/api`. When running in `APP_ENV=development`
 - `POST /api/transactions/ingest` (`X-API-Key`) — Single-event JSON ingestion through the live validation -> storage -> scoring -> alert pipeline.
 
 ### Analytics
-- `GET /api/analytics/overview` (`analytics:read`) — KPIs with previous-period deltas, time series, status breakdown, failure reasons, risk band shares, hotspots, method performance, and permission-trimmed `recent_transactions` / `latest_alerts` / `top_merchants` (omitted for `viewer`).
+- `GET /api/analytics/overview` (`analytics:read`) — KPIs with previous-period deltas, time series, status breakdown, failure reasons, risk band shares, hotspots, method performance, and company-scoped `recent_transactions` / `latest_alerts` / `top_merchants`.
 - `GET /api/analytics/failures` (`analytics:read`) — Failure KPIs, daily trend + mean+2σ spikes, rule-based `insights[]`, 12 two-hour IST heatmap (`hour` | `day_hour`), provider performance (including `latency_ms`), reason/method/category/merchant breakdowns.
 - `GET /api/analytics/customers` & `/customers/{customer_id}` (`customers:read`) — Anonymized customer metrics, risk segmentation, device distribution, new-vs-returning counts, profile drawer.
 - `GET /api/analytics/merchants` & `/merchants/{merchant_id}` (`analytics:read`) — Master merchant counts, pooled success rate, elevated-failure flagging, alert rates (`alerted / scored`), drill-down trends.

@@ -42,6 +42,13 @@ npm run dev
 
 Open `http://localhost:5173`; API docs are at `http://127.0.0.1:8000/docs` in development.
 
+## Demo accounts
+
+- `admin` — PayGuard platform administrator.
+- `PayGuard Demo` — Demo company account with synthetic data and demo-only ML training data.
+
+Company accounts use their company name as the sign-in username. Passwords are read from `SEED_PASSWORD_ADMIN` and `SEED_PASSWORD_COMPANY`; demo passwords must not be committed or printed.
+
 ## Synthetic data
 
 Generate and train locally:

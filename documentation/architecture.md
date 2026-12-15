@@ -34,7 +34,7 @@ MongoDB Atlas / PyMongo (`payguard_db` + `payguard_db_test` ending in `_test`)
    - `transactions.latest_prediction` acts strictly as a derived read-cache for Explorer filtering/sorting and can be rebuilt from `fraud_predictions` via `backend/scripts/rebuild_latest_predictions.py`.
 3. **Human-in-the-Loop Verdicts (`D-06`, `D-25`, `D-26`):**
    - Models produce risk indicators and alerts (`fraud_alerts`) and can place an automated `FLAGGED` risk hold (`status_before_flag` stored).
-   - Only `fraud_analyst` and `admin` roles hold `cases:disposition` permission to mark `CONFIRMED_FRAUD` or `FALSE_POSITIVE` (`FALSE_POSITIVE` restores `status_before_flag`). Models never auto-confirm fraud or auto-trigger retraining.
+   - `admin` and `company` (own-company scope) hold `cases:disposition` to mark `CONFIRMED_FRAUD` or `FALSE_POSITIVE` (`FALSE_POSITIVE` restores `status_before_flag`). Models never auto-confirm fraud or auto-trigger retraining.
 4. **Authentication & Security Trade-Offs (`D-22`):**
    - Access JWTs are returned in the JSON login response and kept by the client in `sessionStorage` (or `localStorage` if "Remember this device" is selected). Server-side logout revokes the token's `jti` via a TTL-indexed `revoked_tokens` collection, and `get_current_user` reloads the user document from MongoDB on every request so deactivation/role changes apply immediately.
    - **XSS / Hardening Note:** Storing bearer tokens in web storage carries standard XSS trade-offs compared with `HttpOnly`, `Secure`, `SameSite=Strict` cookies + CSRF tokens; migrating token transport to `HttpOnly` cookies is documented as the recommended production hardening step.

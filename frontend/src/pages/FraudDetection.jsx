@@ -35,6 +35,7 @@ import Term from '../components/Term'
 import { useFilters } from '../context/FilterContext'
 import { useToast } from '../context/ToastContext'
 import { useViewMode } from '../context/ViewModeContext'
+import { useAuth } from '../context/AuthContext'
 import { useDebounce } from '../hooks/useDebounce'
 import { usePermissions } from '../hooks/usePermissions'
 import { fraudService } from '../services/fraudService'
@@ -60,6 +61,7 @@ function AlertStatusLabel({ status }) {
 const SIMPLE_ALERT_COLS = ['transaction_id', 'amount', 'severity', 'status', 'actions']
 
 export default function FraudDetection() {
+  const auth = useAuth()
   const { filters, toQueryParams, setFilter } = useFilters()
   const { can } = usePermissions()
   const { addToast } = useToast()
@@ -331,6 +333,11 @@ export default function FraudDetection() {
                   addToast('Alerts CSV downloaded', 'success')
                 }}
               />
+              {auth?.user?.role === 'company' && (
+                <p className="text-body-sm text-text-secondary">
+                  Risk checks come from PayGuard's general model, which was trained on demo data. They are warning signs, not proof.
+                </p>
+              )}
             )}
           </>
         }

@@ -47,9 +47,8 @@ $env:SEED_PASSWORD_VIEWER = "ChooseYourOwnPass!1"
 
 ## 2. Seeded Roles & Accounts (Appendix C)
 - **Admin:** `admin@example.com` (full system access, model deploy, user management, API key rotation, global settings)
-- **Fraud Analyst:** `priya.nair@example.com` (fraud scoring, case dispositions `CONFIRMED_FRAUD`/`FALSE_POSITIVE`, ML training, simulator control)
-- **Financial Analyst:** `alex.morgan@example.com` (BI analytics, transaction export, read-only on fraud alerts & cases, report generation)
-- **Viewer:** `viewer@example.com` (Overview aggregate KPIs, Failure Analytics, Merchant Analytics, read-only Reports, own Profile/Audit)
+- **Admin:** `admin` (platform administration, Demo simulator control, global risk settings, company management)
+- **Company:** `PayGuard Demo` (Demo company synthetic data and its own scoped analysis)
 
 ## 3. Walkthrough of the 14 Core Scenarios
 
@@ -59,7 +58,7 @@ $env:SEED_PASSWORD_VIEWER = "ChooseYourOwnPass!1"
 4. **Payment Failure Intelligence:** Inspect daily trend spike markers, rule-based `Data-Driven Insights`, 12 two-hour IST heatmap (`min_cell_volume` guarded), and `Demo NetBank Direct` outage visibility. Drill down from a failure reason into Transactions.
 5. **On-Demand Fraud Scoring:** On `/fraud`, verify thresholds reflect Settings (`Risk Score >= 70`), inspect the sampled Risk-vs-Amount scatter & Anomaly histogram, and score a transaction inline.
 6. **Alert -> Investigation Escalation:** Open an alert drawer to inspect `top_factors` (*statistical associations, not causes*) and click `Investigate`.
-7. **Analyst Note & Disposition (`fraud_analyst`):** Switch to `priya.nair@example.com` (notice `alex.morgan@example.com` sees disposition buttons disabled). In `/investigations`, start review, post a note, click `Confirm Fraud`, enter a `>= 10`-character justification -> verify `CONFIRMED_FRAUD` persists and writes `is_fraud=true` (`analyst_confirmed`).
+7. **Company case disposition:** Sign in as a company account. In `/investigations`, start review, post a note, click `Confirm Fraud`, enter a `>= 10`-character justification -> verify `CONFIRMED_FRAUD` persists and writes `is_fraud=true` (`analyst_confirmed`). Fraud is never confirmed automatically.
 8. **Audit Trail Verification:** In `/settings -> Audit Logs`, confirm login, disposition, and configuration events appear append-only with no secrets.
 9. **Customer & Merchant Intelligence:** Open `/customers` (anonymized IDs only) and `/merchants` (elevated-failure merchants & alert rates), opening detail drawers for each.
 10. **ML Model Lab:** Inspect measured test-split metrics across Logistic Regression, Decision Tree, Random Forest, XGBoost, KNN, Isolation Forest, LOF, and DBSCAN (`OFFLINE ONLY`). Toggle `Stratified CV` to view the leakage warning, run an experiment, poll to completion, and deploy a `READY` model.

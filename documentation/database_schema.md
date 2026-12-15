@@ -12,7 +12,7 @@ PayGuard uses MongoDB (`MONGODB_DATABASE`, default `payguard_db`; integration/E2
 
 | Collection | Role | Key Indexes |
 |---|---|---|
-| `users` | Staff/viewer accounts, bcrypt `password_hash`, `role`, `is_active`, `must_change_password`, `notification_prefs` | `email` (UNIQUE), `role` |
+| `users` | Admin/company accounts, bcrypt `password_hash`, `role`, `is_active`, `must_change_password`, `notification_prefs`, `company_id` | Partial unique `email`, unique `username_lower`, `company_id` |
 | `transactions` | Core INR payment events, anonymized `customer_id`/`device_id`, `merchant_id`, coarse `transaction_location {state, city}`, `data_source`, `is_fraud`, `label_source`, `status_before_flag`, `latest_prediction` cache | `transaction_id` (UNIQUE), `transaction_time`, `(customer_id, transaction_time)`, `(merchant_id, transaction_time)`, `(transaction_status, transaction_time)`, `(payment_method, transaction_time)`, `(provider_name, transaction_time)`, `(merchant_category, transaction_time)`, `(data_source, transaction_time)`, `(transaction_location.state, transaction_time)`, `device_id`, `import_batch_id`, `(latest_prediction.risk_score, transaction_time)` |
 | `fraud_predictions` | Append-only supervised (`fraud_probability`, `risk_score`, `risk_level`, `top_factors`) & anomaly (`anomaly_score`, `anomaly_percentile`) inference records, `eval_split` | `(transaction_id, predicted_at desc)`, `(model_id, predicted_at)`, `risk_score` |
 | `fraud_alerts` | Alert queue deduplicated 1:1 per transaction (`alert_source`: `supervised` \| `anomaly` \| `manual`) | `alert_id` (UNIQUE), `transaction_id` (UNIQUE), `(status, created_at desc)`, `(severity, created_at desc)`, `assigned_to` |

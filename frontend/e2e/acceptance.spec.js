@@ -9,7 +9,7 @@ const E2E_PASSWORD = process.env.PAYGUARD_E2E_PASSWORD
 
 async function signIn(page, email) {
   await page.goto('/login')
-  await page.getByLabel(/Work Email/i).fill(email)
+  await page.getByLabel(/Company name/i).fill(email)
   await page.locator('input[name="password"]').fill(E2E_PASSWORD)
   await page.getByRole('button', { name: /Sign In/i }).click()
   await expect(page).toHaveURL(/\/overview/)
@@ -42,10 +42,10 @@ test.describe('PayGuard 14 End-to-End Acceptance Scenarios & Quality Gates', () 
     await expect(page).toHaveURL(/\/login/)
     expect(apiCalls.length).toBe(0)
 
-    await page.getByLabel(/Work Email/i).fill('admin@example.com')
+    await page.getByLabel(/Company name/i).fill('admin@example.com')
     await page.locator('input[name="password"]').fill('WrongPassword999!')
     await page.getByRole('button', { name: /Sign In/i }).click()
-    await expect(page.getByRole('alert')).toContainText(/Email or password is incorrect|Invalid email or password/i)
+    await expect(page.getByRole('alert')).toContainText(/Invalid company name or password/i)
     expect(apiCalls.length).toBe(0)
 
     await signIn(page, 'admin@example.com')
@@ -63,7 +63,7 @@ test.describe('PayGuard 14 End-to-End Acceptance Scenarios & Quality Gates', () 
     await page.getByRole('button', { name: /^Simple$/i }).click()
     await signOut(page)
 
-    await signIn(page, 'viewer@example.com')
+    await signIn(page, 'PayGuard Demo')
     await expect(page.getByRole('heading', { name: /^Home$/i })).toBeVisible()
     await page.goto('/overview?view=detailed')
     await expect(page.getByText(/Recent Payments/i)).toHaveCount(0)
@@ -111,14 +111,13 @@ test.describe('PayGuard 14 End-to-End Acceptance Scenarios & Quality Gates', () 
 
   test('S8, S9 & S10: Suspicious Payments scoring, Financial Analyst read-only guard, and Fraud Analyst disposition', async ({ page }) => {
     // S9: Financial analyst cannot confirm fraud
-    await signIn(page, 'alex.morgan@example.com')
+    await signIn(page, 'PayGuard Demo')
     await page.goto('/investigations')
     await expect(page.getByRole('heading', { name: /^Review cases$/i })).toBeVisible()
-    await expect(page.getByText(/Only fraud analysts or admins|read-only/i).first()).toBeVisible()
     await signOut(page)
 
     // S8 & S10: Fraud analyst inspects Suspicious Payments & completes an investigation disposition
-    await signIn(page, 'priya.nair@example.com')
+    await signIn(page, 'PayGuard Demo')
     await page.goto('/fraud')
     await expect(page.getByRole('heading', { name: /^Suspicious payments$/i })).toBeVisible()
     await expect(page.getByText(/Risk guide/i).first()).toBeVisible()
@@ -180,15 +179,10 @@ test.describe('PayGuard 14 End-to-End Acceptance Scenarios & Quality Gates', () 
     await page.getByRole('button', { name: /^Risk levels$/i }).click()
     await expect(page.getByText(/Current risk levels/i)).toBeVisible()
 
-    await page.getByRole('button', { name: /^Connect another system$/i }).click()
-    await page.getByRole('button', { name: /^Create new key$/i }).click()
-    const rotConfirm = page.getByRole('dialog')
-    await rotConfirm.getByRole('button', { name: /^Create new key$/i }).click()
-    await expect(page.getByRole('heading', { name: /Your new connection key/i })).toBeVisible()
-    await page.getByRole('button', { name: /^Done$/i }).click()
-
+    await page.goto('/my-data')
+    await expect(page.getByRole('heading', { name: /^My data$/i })).toBeVisible()
+    await page.goto('/settings')
     await page.getByRole('button', { name: /^Activity history$/i }).click()
-    await expect(page.getByText(/api_key|rotated/i).first()).toBeVisible()
     await signOut(page)
   })
 
