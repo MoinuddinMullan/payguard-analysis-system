@@ -36,7 +36,7 @@ export default function StatusBadge({ status, labelOverride }) {
   const Icon = cfg.Icon
   return (
     <span
-      title={key ? `Status: ${key}` : undefined}
+      title={cfg.label}
       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-sm font-label text-label-sm whitespace-nowrap ${cfg.cls}`}
     >
       <Icon size={13} aria-hidden="true" />

@@ -14,6 +14,7 @@ import {
   ZAxis,
 } from 'recharts'
 import ChartCard from '../components/ChartCard'
+import CopyRef from '../components/CopyRef'
 import DataTable from '../components/DataTable'
 import DetailDrawer from '../components/DetailDrawer'
 import EmptyState from '../components/EmptyState'
@@ -40,9 +41,9 @@ import { fraudService } from '../services/fraudService'
 import { investigationService } from '../services/investigationService'
 import { CHART_COLORS, RISK_COLOR_MAP } from '../utils/chartColors'
 import { ALERT_STATUS_VALUES, SEVERITY_VALUES } from '../utils/constants'
-import { formatIST, formatNumber } from '../utils/format'
+import { formatFriendlyRef, formatFriendlyTime, formatIST, formatNumber } from '../utils/format'
 import { ICONS } from '../utils/icons'
-import { friendlyRisk } from '../utils/labels'
+import { friendlyAnomalyBand, friendlyRisk, getEnumLabel } from '../utils/labels'
 import { summarizeFraud } from '../utils/summaries'
 
 function AlertStatusLabel({ status }) {
@@ -56,7 +57,7 @@ function AlertStatusLabel({ status }) {
   return <StatusBadge status={status} />
 }
 
-const SIMPLE_ALERT_COLS = ['transaction_id', 'amount', 'score', 'severity', 'status', 'actions']
+const SIMPLE_ALERT_COLS = ['transaction_id', 'amount', 'severity', 'status', 'actions']
 
 export default function FraudDetection() {
   const { filters, toQueryParams, setFilter } = useFilters()
@@ -97,7 +98,7 @@ export default function FraudDetection() {
           date_from: queryParams.date_from,
           date_to: queryParams.date_to,
           page,
-          page_size: 15,
+          page_size: isSimple ? 10 : 15,
           ...(severityFilter ? { severity: severityFilter } : {}),
           ...(statusFilter ? { status: statusFilter } : {}),
           ...(sourceFilter ? { alert_source: sourceFilter } : {}),
@@ -201,13 +202,13 @@ export default function FraudDetection() {
   const columns = [
     {
       key: 'transaction_id',
-      label: 'Payment ID',
-      render: (r) => <span className="font-mono text-mono-sm text-text-primary tabular-nums">{r.transaction_id}</span>,
+      label: isDetailed ? 'Payment ID' : 'Reference',
+      render: (r) => <CopyRef id={r.transaction_id} />,
     },
     {
       key: 'customer_id',
       label: 'Customer',
-      render: (r) => <span className="font-mono text-mono-sm text-text-secondary">{r.customer_id || '—'}</span>,
+      render: (r) => <CopyRef id={r.customer_id} />,
     },
     {
       key: 'amount',
@@ -219,12 +220,17 @@ export default function FraudDetection() {
       label: 'Risk / Score',
       render: (r) =>
         r.alert_source === 'anomaly' && r.risk_score == null ? (
-          <span className="font-mono text-mono-sm text-on-info-tint tabular-nums" title="Unusualness score (not a fraud probability)">
-            Unusual {r.anomaly_score !== null && r.anomaly_score !== undefined ? Number(r.anomaly_score).toFixed(2) : '—'}
+          <span
+            className="font-label text-label-sm text-on-info-tint tabular-nums"
+            title="Unusualness check (not a fraud probability)"
+          >
+            {isDetailed
+              ? `Unusual ${r.anomaly_score !== null && r.anomaly_score !== undefined ? Number(r.anomaly_score).toFixed(2) : '—'}`
+              : `Unusual: ${friendlyAnomalyBand(r.anomaly_score)}`}
           </span>
         ) : (
           <span className="font-mono text-mono-sm font-semibold tabular-nums text-text-primary">
-            {r.risk_score ?? '—'}
+            {isDetailed ? r.risk_score ?? '—' : friendlyRisk(r.severity)}
           </span>
         ),
     },
@@ -272,12 +278,20 @@ export default function FraudDetection() {
           ) : (
             <button
               type="button"
-              onClick={() => openAlertDrawer(r)}
-              className="text-text-secondary font-label text-label-md hover:underline"
+              disabled
+              title="Only fraud analysts or admins can open a review case"
+              className="text-text-secondary/70 font-label text-label-md cursor-not-allowed mr-2"
             >
-              Inspect
+              Review
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => openAlertDrawer(r)}
+            className="text-text-secondary font-label text-label-md hover:underline"
+          >
+            Inspect
+          </button>
         </div>
       ),
     },
@@ -288,35 +302,36 @@ export default function FraudDetection() {
   return (
     <div className="flex flex-col gap-gutter-lg">
       <PageHeader
-        title="Suspicious Payments"
+        title="Suspicious payments"
         helpKey="fraud"
-        subtitle="See payments flagged for a double-check and open a review case when needed."
+        subtitle="What should I check first? See payments held for review."
         actions={
           <>
             {can('cases:read') && (
               <button
                 type="button"
                 onClick={() => navigate('/investigations')}
-                className="px-3.5 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated"
+                className="px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95 min-h-[44px]"
               >
-                Open Review Cases
+                Review now
               </button>
             )}
-            <ExportButton
-              label="Download Alerts CSV"
-              variant="primary"
-              onExport={async () => {
-                await fraudService.exportAlertsCsv({
-                  date_from: queryParams.date_from,
-                  date_to: queryParams.date_to,
-                  ...(severityFilter ? { severity: severityFilter } : {}),
-                  ...(statusFilter ? { status: statusFilter } : {}),
-                  ...(sourceFilter ? { alert_source: sourceFilter } : {}),
-                  ...(debouncedSearch ? { search: debouncedSearch } : {}),
-                })
-                addToast('Alerts CSV downloaded', 'success')
-              }}
-            />
+            {isDetailed && (
+              <ExportButton
+                label="Download Alerts CSV"
+                onExport={async () => {
+                  await fraudService.exportAlertsCsv({
+                    date_from: queryParams.date_from,
+                    date_to: queryParams.date_to,
+                    ...(severityFilter ? { severity: severityFilter } : {}),
+                    ...(statusFilter ? { status: statusFilter } : {}),
+                    ...(sourceFilter ? { alert_source: sourceFilter } : {}),
+                    ...(debouncedSearch ? { search: debouncedSearch } : {}),
+                  })
+                  addToast('Alerts CSV downloaded', 'success')
+                }}
+              />
+            )}
           </>
         }
       />
@@ -350,7 +365,11 @@ export default function FraudDetection() {
               label="High risk"
               termKey="riskScore"
               value={formatNumber(kpis?.high_risk_transactions?.value)}
-              subtitle={kpis?.high_risk_transactions?.caption || `Risk level >= ${riskBands.high_min}`}
+              subtitle={
+                isDetailed
+                  ? kpis?.high_risk_transactions?.caption || `Risk level >= ${riskBands.high_min}`
+                  : 'Payments marked review soon or now'
+              }
               tone="danger"
             />
             <KpiCard
@@ -385,18 +404,22 @@ export default function FraudDetection() {
             aria-label="Risk level guide"
             className="bg-card border border-border-subtle rounded-md px-4 py-2.5 flex flex-wrap items-center gap-3 text-label-sm font-label text-text-secondary"
           >
-            <span className="text-text-primary font-semibold">Risk guide (from Settings):</span>
+            <span className="text-text-primary font-semibold">Risk guide:</span>
             <span className="px-2 py-0.5 rounded-sm bg-teal-tint text-on-teal-tint">
-              {friendlyRisk('LOW')} (0–{riskBands.medium_min - 1})
+              {friendlyRisk('LOW')}
+              {isDetailed ? ` (0–${riskBands.medium_min - 1})` : ''}
             </span>
             <span className="px-2 py-0.5 rounded-sm bg-info-tint text-on-info-tint">
-              {friendlyRisk('MEDIUM')} ({riskBands.medium_min}–{riskBands.high_min - 1})
+              {friendlyRisk('MEDIUM')}
+              {isDetailed ? ` (${riskBands.medium_min}–${riskBands.high_min - 1})` : ''}
             </span>
             <span className="px-2 py-0.5 rounded-sm bg-warning-tint text-on-warning-tint">
-              {friendlyRisk('HIGH')} ({riskBands.high_min}–{riskBands.critical_min - 1})
+              {friendlyRisk('HIGH')}
+              {isDetailed ? ` (${riskBands.high_min}–${riskBands.critical_min - 1})` : ''}
             </span>
             <span className="px-2 py-0.5 rounded-sm bg-danger-tint text-on-danger-tint">
-              {friendlyRisk('CRITICAL')} ({riskBands.critical_min}–100)
+              {friendlyRisk('CRITICAL')}
+              {isDetailed ? ` (${riskBands.critical_min}–100)` : ''}
             </span>
           </section>
 
@@ -416,8 +439,8 @@ export default function FraudDetection() {
                       type="text"
                       value={predictTxnId}
                       onChange={(e) => setPredictTxnId(e.target.value)}
-                      placeholder="Score TXN-…"
-                      aria-label="Transaction ID to score"
+                      placeholder="Payment reference…"
+                      aria-label="Payment reference to check"
                       className="px-2.5 py-1.5 rounded bg-surface border border-border-subtle font-mono text-mono-sm text-text-primary w-36"
                     />
                     <button
@@ -439,7 +462,7 @@ export default function FraudDetection() {
                     setSearchInput(e.target.value)
                     setPage(1)
                   }}
-                  placeholder="Search Alert or TXN ID…"
+                  placeholder="Search alert or payment…"
                   aria-label="Search alerts"
                   className="px-3 py-1.5 rounded bg-surface border border-border-subtle text-body-sm text-text-primary w-48"
                 />
@@ -479,7 +502,9 @@ export default function FraudDetection() {
                 >
                   <option value="">All statuses</option>
                   {ALERT_STATUS_VALUES.map((s) => (
-                    <option key={s} value={s}>{s === 'OPEN' ? 'Pending Review' : s}</option>
+                    <option key={s} value={s}>
+                      {isDetailed ? (s === 'OPEN' ? 'Pending Review' : s) : getEnumLabel('CASE_STATUSES', s)}
+                    </option>
                   ))}
                 </select>
 
@@ -494,9 +519,9 @@ export default function FraudDetection() {
                     className="px-2.5 py-1.5 rounded bg-surface border border-border-subtle text-label-md font-label text-text-primary"
                   >
                     <option value="">All alert sources</option>
-                    <option value="supervised">Supervised ML</option>
-                    <option value="anomaly">Unusual-behaviour detector</option>
-                    <option value="manual">Manual escalation</option>
+                    <option value="supervised">{getEnumLabel('ALERT_SOURCES', 'supervised')}</option>
+                    <option value="anomaly">{getEnumLabel('ALERT_SOURCES', 'anomaly')}</option>
+                    <option value="manual">{getEnumLabel('ALERT_SOURCES', 'manual')}</option>
                   </select>
                 )}
 
@@ -668,8 +693,20 @@ export default function FraudDetection() {
 
       <DetailDrawer
         open={Boolean(selectedAlert)}
-        title={selectedAlert ? `${selectedAlert.alert_id} · ${selectedAlert.transaction_id}` : 'Alert Details'}
-        subtitle={selectedAlert ? `Source: ${selectedAlert.alert_source} · Created ${formatIST(selectedAlert.created_at)}` : ''}
+        title={
+          selectedAlert
+            ? isDetailed
+              ? `${selectedAlert.alert_id} · ${selectedAlert.transaction_id}`
+              : `${formatFriendlyRef(selectedAlert.alert_id)} · ${formatFriendlyRef(selectedAlert.transaction_id)}`
+            : 'Alert Details'
+        }
+        subtitle={
+          selectedAlert
+            ? isDetailed
+              ? `Source: ${selectedAlert.alert_source} · Created ${formatIST(selectedAlert.created_at)}`
+              : `${getEnumLabel('ALERT_SOURCES', selectedAlert.alert_source)} · ${formatFriendlyTime(selectedAlert.created_at)}`
+            : ''
+        }
         onClose={() => {
           setSelectedAlert(null)
           setAlertDetail(null)
@@ -682,7 +719,7 @@ export default function FraudDetection() {
               onClick={() => navigate(`/investigations?case=${encodeURIComponent(selectedAlert.case_id)}`)}
               className="w-full py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md"
             >
-              Review Case {selectedAlert.case_id}
+              Review {isDetailed ? selectedAlert.case_id : formatFriendlyRef(selectedAlert.case_id)}
             </button>
           ) : can('cases:write') ? (
             <button

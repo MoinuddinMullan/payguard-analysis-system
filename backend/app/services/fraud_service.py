@@ -56,8 +56,10 @@ def _create_or_escalate_alert_and_case(
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     now = utc_now()
     txn_id = txn_doc["transaction_id"]
+    company_id = txn_doc.get("company_id")
     alert_id = next_id(db, "ALT")
     alert_doc = {
+        "company_id": company_id,
         "alert_id": alert_id,
         "transaction_id": txn_id,
         "prediction_id": prediction_oid,
@@ -122,6 +124,7 @@ def _create_or_escalate_alert_and_case(
         action="alert.created",
         entity_type="fraud_alert",
         entity_id=alert_id,
+        company_id=company_id,
         after_summary={
             "transaction_id": txn_id,
             "severity": severity,
@@ -153,7 +156,8 @@ def _create_or_escalate_alert_and_case(
                 entity_id=alert_id,
                 deep_link=f"/investigations?case={created_case['case_id']}" if created_case else f"/fraud-detection?search={txn_id}",
                 dedupe_key=f"alert:{alert_id}",
-                roles=[Role.ADMIN.value, Role.FRAUD_ANALYST.value],
+                roles=[Role.ADMIN.value],
+                company_id=company_id,
             )
         except Exception:
             pass
@@ -172,6 +176,7 @@ def persist_prediction_outputs(
 ) -> dict[str, Any]:
     now = utc_now()
     txn_id = txn_doc["transaction_id"]
+    company_id = txn_doc.get("company_id")
     risk_cfg = settings_doc.get("risk", {})
     high_min = int(risk_cfg.get("high_min", 70))
     critical_min = int(risk_cfg.get("critical_min", 90))
@@ -186,6 +191,7 @@ def persist_prediction_outputs(
 
     if sup:
         sup_doc = {
+            "company_id": company_id,
             "transaction_id": txn_id,
             "model_id": sup["model_id"],
             "model_name": sup["model_name"],
@@ -214,6 +220,7 @@ def persist_prediction_outputs(
 
     if anom:
         anom_doc = {
+            "company_id": company_id,
             "transaction_id": txn_id,
             "model_id": anom["model_id"],
             "model_name": anom["model_name"],

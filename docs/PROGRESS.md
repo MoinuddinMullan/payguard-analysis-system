@@ -24,4 +24,4 @@ Last updated: 2026-12-13 18:35 IST
 - See `docs/DECISIONS.md` for additional engineering decisions.
 
 ## Resume here (next concrete step)
-- Re-run `python -m scripts.check_db` and `pytest -q` after `MONGODB_URI` percent-encoding is fixed, then execute `P-B` → `P-H` in `docs/COMPLETION_AUDIT.md`.
+- Enable sandbox local-network access, then run `python -m pytest tests/unit/test_multicompany_m1.py -q` and the M1/M0 gates. Static M1 cleanup removed remaining retired four-role references in backend/frontend code, but this change is not yet test- or commit-verified.

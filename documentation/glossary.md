@@ -1,79 +1,64 @@
 # PayGuard Plain-Language Glossary
 
-> Generated automatically from [`frontend/src/utils/labels.js`](../frontend/src/utils/labels.js).
+> Generated directly from `frontend/src/utils/labels.js`. Do not edit by hand.
 
-## Analytics, Risk & Model Terms
+## Dashboard Terms
 
-| Plain Label | Technical Term | Meaning (<= 20 words) |
+| Friendly Label | Technical Term | Tooltip Explanation |
 |---|---|---|
-| Payments that went through | Success Rate | Successful divided by successful plus failed. Pending and on-hold payments are not counted. |
-| Payments that failed | Failure Rate | Failed divided by successful plus failed. Excludes pending and on-hold payments. |
-| Payments to double-check | Potential Fraud Alerts | Flagged by the system for review. Not confirmed fraud. |
-| Fraud confirmed by an analyst | Confirmed Fraud Cases | Only counts decisions saved by a human analyst. |
-| On hold for review | FLAGGED | Held automatically until an analyst reviews the payment. |
+| Payments that went through | Success Rate | We count payments that finished. In-progress and on-hold payments are left out. |
+| Payments that failed | Failure Rate | Failed share of finished payments. In-progress and on-hold payments are left out. |
+| Payments to double-check | Potential Fraud Alerts | Flagged by the system for a look. Not confirmed fraud. |
+| Fraud confirmed by a person | Confirmed Fraud Cases | Only counts decisions saved by a team member. |
+| On hold for review | FLAGGED | Paused until a team member reviews the payment. |
 | In progress | PENDING | Waiting for a final payment result. |
-| Risk level (0–100) | Risk Score | A warning sign from 0 to 100, not proof of fraud. |
-| Risk bands | Low / Medium / High / Critical | Looks normal, Worth a glance, Review soon, Review now. Cut-offs come from Settings. |
-| Unusual-behaviour score (0–1) | Anomaly score | How different a payment looks from normal. Not a fraud probability. |
+| Risk | Risk Score (0–100) | A warning sign, not proof of fraud. |
+| Risk levels | Low / Medium / High / Critical | Looks normal, Worth a glance, Review soon, Review now. Set in Workspace settings. |
+| Unusual behaviour | Anomaly score (0–1) | How different a payment looks from normal. Not a fraud chance. |
 | What stood out | Top contributing factors | Patterns noticed in the data, not proven causes. |
-| Failing more than usual | Elevated Failure Rate | Failure rate above its category average by the configured margin. |
-| Share of payments double-checked | Fraud Alert Rate | Alerted payments divided by scored payments. Not confirmed fraud. |
-| When payments fail | Hourly Failure Heatmap | Darker cells show more failures during that 2-hour IST window. |
-| Which payment partner fails most | Provider Performance | Fictional demo payment partners; never real gateway connections. |
-| Not fraud (false alarm) | Mark False Positive | Clears the alert and restores the earlier payment status. |
-| Confirm as fraud | Confirm Fraud | Saves your decision and label. Does not retrain models automatically. |
-| Alerts that are right | Precision | Share of flagged alerts that turned out to be fraud. |
-| Fraud caught | Recall | Share of all fraud cases the model successfully flagged. |
-| Balance of right alerts and caught fraud | F1 | Balances how much fraud was caught against false alarms. |
+| Failing more than usual | Elevated Failure Rate | More failures than similar businesses in the same category. |
+| Payments we double-checked | Fraud Alert Rate | Share of checked payments held for review. Not confirmed fraud. |
+| Busiest times for failures | Hourly Failure Heatmap | Darker blocks show times of day when more payments fail. |
+| Payment partners | Provider Performance | Fictional demo payment partners; never connected to real banks. |
+| Not fraud (false alarm) | Mark False Positive | Clears the alert and puts the payment back as it was. |
+| Confirm as fraud | Confirm Fraud | Saves your decision permanently. Does not retrain detection tools automatically. |
+| How often its alerts are right | Precision | Out of every 100 flagged payments, how many were truly fraud. |
+| How much fraud it catches | Recall | Out of all demo fraud, how much the check caught. |
+| Overall balance | F1 | Balances catching fraud with avoiding false alarms. |
 | Ranking quality | ROC-AUC | How well riskier payments rank above safer payments. |
-| Fraud-finding quality (main score) | PR-AUC | Best single score when fraud cases are rare. |
-| Probability accuracy | Brier score | Measures how accurate risk scores are. Lower is better. |
+| Fraud-finding quality | PR-AUC | Single quality score when fraud cases are rare. |
+| Probability accuracy | Brier score | How accurate the risk numbers are. Lower is better. |
 | Right and wrong calls | Confusion matrix | Counts of correct flags, missed fraud, and false alarms. |
-| Decision cut-off | Decision threshold | The score above which a model flags a payment. |
-| Train on older payments, test on newer | Time-based split | Trains on older history and tests on newer rows to avoid peeking ahead. |
+| Alert sensitivity | Decision threshold | How high a score must be before PayGuard flags it. |
+| Tested on newer payments than it learned from | Time-based split | Learns from older history and checks on newer payments. |
 
-## Payment & Case Status Labels
+## Payment Statuses
 
-| Stored Enum | Plain Label |
+| Raw Enum | Friendly Label |
 |---|---|
-| `SUCCESS` | Went through |
-| `FAILED` | Failed |
-| `PENDING` | In progress |
-| `FLAGGED` | On hold for review |
-| `OPEN` | Waiting for review |
-| `ASSIGNED` | Assigned |
-| `UNDER_REVIEW` | In review |
-| `CONFIRMED_FRAUD` | Confirmed fraud |
-| `FALSE_POSITIVE` | Not fraud (false alarm) |
-| `CLOSED` | Closed |
+| SUCCESS | Went through |
+| FAILED | Failed |
+| PENDING | In progress |
+| FLAGGED | On hold for review |
 
-## Failure Reason Labels
+## Failure Reasons
 
-| Stored Enum | Plain Label |
+| Raw Code | Friendly Label |
 |---|---|
-| `NETWORK_ERROR` | Network problem |
-| `TIMEOUT` | Took too long |
-| `INSUFFICIENT_FUNDS` | Not enough balance |
-| `BANK_SERVER_ERROR` | Bank system error |
-| `LIMIT_EXCEEDED` | Limit exceeded |
-| `INVALID_DETAILS` | Wrong details entered |
-| `Unspecified` | Reason not provided |
-| `null` | Reason not provided |
+| NETWORK_ERROR | Network problem |
+| TIMEOUT | Took too long |
+| INSUFFICIENT_FUNDS | Not enough balance |
+| BANK_SERVER_ERROR | Bank system error |
+| LIMIT_EXCEEDED | Limit exceeded |
+| INVALID_DETAILS | Wrong details entered |
+| Unspecified | Reason not provided |
+| null | Reason not provided |
 
-## Risk Level Labels
+## Risk Levels
 
-| Stored Enum | Plain Label |
+| Raw Level | Friendly Label |
 |---|---|
-| `LOW` | Looks normal |
-| `MEDIUM` | Worth a glance |
-| `HIGH` | Review soon |
-| `CRITICAL` | Review now |
-
-## Role Labels
-
-| Stored Enum | Plain Label |
-|---|---|
-| `admin` | Admin |
-| `fraud_analyst` | Fraud analyst |
-| `financial_analyst` | Finance analyst |
-| `viewer` | Viewer |
+| LOW | Looks normal |
+| MEDIUM | Worth a glance |
+| HIGH | Review soon |
+| CRITICAL | Review now |

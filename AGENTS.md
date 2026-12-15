@@ -21,18 +21,19 @@ In these files `§n` is a section of the master prompt; `spec §n` is a section 
 
 ## Non-negotiable rules
 - A failed payment is not fraud; a successful payment is not legitimate. Never derive `is_fraud` from `transaction_status` or `failure_reason`.
-- Fraud scores are risk indicators. Only a human disposition can mark `CONFIRMED_FRAUD`.
+- Fraud scores are risk indicators. Only a human disposition (`admin` or `company` on own payments) can mark `CONFIRMED_FRAUD`.
 - Supervised fraud probability and unsupervised anomaly score are different fields; never call an anomaly score a probability.
 - No target leakage: features use only data available at the prediction time; preprocessing is fit on the training split only; resampling happens inside the training pipeline only; compare models on the same time-based split.
 - Every number on screen comes from a MongoDB aggregation, a stored experiment result, or is clearly labelled demo/simulated. Never hard-code KPIs, chart values, model metrics, merchant rankings, or mockup literals.
-- The live monitor is a simulator and is labelled so. No real company, bank or gateway is shown as a data source (use the fictional names in the master prompt).
-- Never store or log card numbers, CVV, PIN, OTP, passwords, tokens or API-key plaintext. Store password hashes only.
-- Authorization is enforced by the backend on every protected route; hiding a button is not security.
+- Fictional provider/merchant/bank names remain **only for the Demo company**. Real companies show their true source (`Your payment gateway`, `Uploaded file`, `Sent to PayGuard`) and are labelled `Your data`, never `SYNTHETIC DEMO` or `simulated` (`M-03`).
+- Never store or log card numbers, CVV, PIN, OTP, passwords, or JWT/push-key plaintext (PayGuard push keys stay SHA-256 hash-only). Company gateway credentials are encrypted at rest with Fernet (`CREDENTIAL_ENCRYPTION_KEY`), never logged or returned in full (`M-02`).
+- Authorization and tenant isolation are enforced by the backend on every protected route (`admin`, `company`, `M-01`); hiding a button is not security.
+- Models are global, admin-trained and deployed on the Demo company's data only; real company data and labels are never used for training (`M-06`). Risk cut-offs and SLAs stay global and admin-controlled (`M-05`).
 - Server-side pagination/filtering/aggregation; thresholds and limits are configuration, not magic numbers.
-- Long jobs (training, big imports) run as background jobs with pollable status.
+- Long jobs (training, big imports, gateway sync) run as background jobs with pollable status.
 
 ## Secrets and destructive actions
-- `backend/.env` holds `MONGODB_URI` and other secrets. Never print, echo, log, commit or paste it. Only append missing non-secret defaults or a generated `JWT_SECRET`; never rewrite existing lines.
+- `backend/.env` holds `MONGODB_URI` and other secrets. Never print, echo, log, commit or paste it. Only append missing non-secret defaults, a generated `JWT_SECRET`, or a missing `CREDENTIAL_ENCRYPTION_KEY` (`M-04`); never rewrite existing lines.
 - Never commit `.env`, `uploads/`, raw datasets, or large model binaries.
 - Tests run only against `MONGODB_TEST_DATABASE` (name must end in `_test`). Never drop a database. `--reset` flags touch only PayGuard collections in `MONGODB_DATABASE` and need `--yes-i-am-sure` when data exists.
 

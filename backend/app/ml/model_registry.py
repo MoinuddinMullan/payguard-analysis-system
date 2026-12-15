@@ -235,7 +235,7 @@ def deploy_model(
             entity_id=model_id,
             deep_link="/ml-lab",
             dedupe_key=f"deploy:{model_id}:{int(now.timestamp())}",
-            roles=[Role.ADMIN.value, Role.FRAUD_ANALYST.value],
+            roles=[Role.ADMIN.value],
         )
     except Exception:
         pass

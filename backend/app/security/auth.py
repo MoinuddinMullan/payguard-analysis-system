@@ -63,7 +63,13 @@ def verify_password_hashing_works() -> None:
         raise RuntimeError("Password hashing self-test failed.")
 
 
-def create_access_token(user_id: str, role: str, remember_me: bool = False) -> tuple[str, int, str, Any]:
+def create_access_token(
+    user_id: str,
+    role: str,
+    *,
+    company_id: str | None = None,
+    remember_me: bool = False,
+) -> tuple[str, int, str, Any]:
     settings = get_settings()
     ttl_minutes = (
         settings.ACCESS_TOKEN_REMEMBER_MINUTES if remember_me else settings.ACCESS_TOKEN_EXPIRE_MINUTES
@@ -71,13 +77,15 @@ def create_access_token(user_id: str, role: str, remember_me: bool = False) -> t
     now = utc_now()
     exp = now + timedelta(minutes=ttl_minutes)
     jti = str(uuid.uuid4())
-    payload = {
+    payload: dict[str, Any] = {
         "sub": user_id,
         "role": role,
         "jti": jti,
         "iat": int(now.timestamp()),
         "exp": int(exp.timestamp()),
     }
+    if company_id:
+        payload["company_id"] = company_id
     token = jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
     return token, ttl_minutes * 60, jti, exp
 
@@ -121,6 +129,8 @@ def get_current_user(
     user_doc = db["users"].find_one({"_id": oid})
     if not user_doc or not user_doc.get("is_active", False):
         raise UnauthenticatedError("Account is inactive or unavailable.")
+    if user_doc.get("status") == "suspended":
+        raise UnauthenticatedError("This account is paused. Please contact PayGuard.")
 
     user = serialize_doc(user_doc)
     assert user is not None

@@ -3,6 +3,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import DataTable from '../components/DataTable'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
+import IstTime from '../components/IstTime'
 import LoadingState from '../components/LoadingState'
 import MoreDetails from '../components/MoreDetails'
 import NextStep from '../components/NextStep'
@@ -12,6 +13,7 @@ import PlainSummary from '../components/PlainSummary'
 import StatusBadge from '../components/StatusBadge'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { useViewMode } from '../context/ViewModeContext'
 import { usePermissions } from '../hooks/usePermissions'
 import { authService } from '../services/authService'
 import { settingsService } from '../services/settingsService'
@@ -19,7 +21,13 @@ import { userService } from '../services/userService'
 import { NOTIFICATION_CATEGORY_VALUES, ROLE_VALUES } from '../utils/constants'
 import { formatIST } from '../utils/format'
 import { ICONS } from '../utils/icons'
-import { getEnumLabel } from '../utils/labels'
+import { getEnumLabel, plainTextCleanup } from '../utils/labels'
+
+const RISK_PRESETS = [
+  { id: 'relaxed', label: 'Relaxed', desc: 'Fewer alerts — only strong warning signs', medium_min: 50, high_min: 80, critical_min: 95 },
+  { id: 'balanced', label: 'Balanced', desc: 'Recommended default mix of safety and noise', medium_min: 40, high_min: 70, critical_min: 90 },
+  { id: 'strict', label: 'Strict', desc: 'More alerts — flags smaller warning signs', medium_min: 30, high_min: 60, critical_min: 85 },
+]
 
 const ME_SECTIONS = [
   { id: 'profile', label: 'Profile' },
@@ -30,14 +38,15 @@ const ME_SECTIONS = [
 const WORKSPACE_SECTIONS = [
   { id: 'thresholds', label: 'Risk levels' },
   { id: 'users', label: 'Team', adminOnly: true },
-  { id: 'api', label: 'Connection key', adminOnly: true },
-  { id: 'audit', label: 'Activity log' },
+  { id: 'api', label: 'Connect another system', adminOnly: true },
+  { id: 'audit', label: 'Activity history' },
 ]
 
 export default function Settings() {
   const { user, refreshUser } = useAuth()
   const { can } = usePermissions()
   const { addToast } = useToast()
+  const { isDetailed } = useViewMode()
 
   const [activeSection, setActiveSection] = useState('profile')
   const [settingsData, setSettingsData] = useState(null)
@@ -76,7 +85,7 @@ export default function Settings() {
   const [newUser, setNewUser] = useState({
     full_name: '',
     email: '',
-    role: 'viewer',
+    role: 'company',
     temporary_password: '',
     must_change_password: true,
   })
@@ -251,7 +260,7 @@ export default function Settings() {
     try {
       await userService.createUser(newUser)
       addToast(`Created user ${newUser.email}`, 'success')
-      setNewUser({ full_name: '', email: '', role: 'viewer', temporary_password: '', must_change_password: true })
+      setNewUser({ full_name: '', email: '', role: 'company', temporary_password: '', must_change_password: true })
       await loadUsers()
     } catch (err) {
       addToast(err.message || 'Unable to create user', 'error')
@@ -274,10 +283,38 @@ export default function Settings() {
   const apiKeyMeta = settingsData?.global_settings?.api_key
 
   const auditColumns = [
-    { key: 'action', label: 'Action', render: (r) => <span className="font-mono text-mono-sm text-text-primary">{r.action}</span> },
-    { key: 'actor', label: 'Person', render: (r) => <span>{r.actor_name} ({r.actor_role})</span> },
-    { key: 'entity', label: 'Item', render: (r) => <span className="font-mono text-mono-sm">{r.entity_type} {r.entity_id || ''}</span> },
-    { key: 'time', label: 'Time (IST)', render: (r) => <span className="font-mono text-mono-sm text-text-secondary">{formatIST(r.created_at)}</span> },
+    {
+      key: 'action',
+      label: 'Action',
+      render: (r) => (
+        <span className={isDetailed ? 'font-mono text-mono-sm text-text-primary' : 'text-body-sm text-text-primary font-medium'}>
+          {isDetailed ? r.action : plainTextCleanup(String(r.action || '').replace(/\./g, ' '))}
+        </span>
+      ),
+    },
+    {
+      key: 'actor',
+      label: 'Person',
+      render: (r) => (
+        <span>
+          {r.actor_name} ({getEnumLabel('ROLES', r.actor_role)})
+        </span>
+      ),
+    },
+    {
+      key: 'entity',
+      label: 'Item',
+      render: (r) => (
+        <span className={isDetailed ? 'font-mono text-mono-sm' : 'text-body-sm text-text-secondary'}>
+          {isDetailed ? `${r.entity_type} ${r.entity_id || ''}` : plainTextCleanup(`${r.entity_type || ''} ${r.entity_id || ''}`)}
+        </span>
+      ),
+    },
+    {
+      key: 'time',
+      label: isDetailed ? 'Time (IST)' : 'When',
+      render: (r) => <IstTime value={r.created_at} className="text-text-secondary" />,
+    },
   ]
 
   const medPct = Math.max(0, Math.min(100, Number(riskForm.medium_min) || 0))
@@ -313,7 +350,7 @@ export default function Settings() {
             <aside className="lg:col-span-3 bg-card border border-border-subtle rounded-md p-3 shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3 font-label text-label-md">
               <div>
                 <span className="px-2 py-1 text-label-sm uppercase tracking-wider text-text-secondary block">
-                  Me
+                  My account
                 </span>
                 <div className="flex flex-col gap-0.5 mt-1">
                   {ME_SECTIONS.map((sec) => {
@@ -587,63 +624,116 @@ export default function Settings() {
               {activeSection === 'thresholds' && (
                 <form onSubmit={handleSaveGlobal} className="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-5">
                   <div className="flex items-center justify-between">
-                    <h2 className="font-headline text-headline-md text-text-primary">Risk Levels</h2>
+                    <div>
+                      <h2 className="font-headline text-headline-md text-text-primary">How careful should PayGuard be?</h2>
+                      <p className="text-body-sm text-text-secondary">
+                        Choose how early payments are marked as worth a glance, review soon, or review now.
+                      </p>
+                    </div>
                     {!canEditGlobal && (
-                      <span className="px-2.5 py-0.5 rounded-sm bg-surface text-text-secondary font-label text-label-sm">READ-ONLY</span>
+                      <span
+                        title="Only admins can change workspace settings"
+                        className="px-2.5 py-0.5 rounded-sm bg-surface text-text-secondary font-label text-label-sm"
+                      >
+                        Read-only
+                      </span>
                     )}
                   </div>
 
                   <div>
-                    <span className="font-label text-label-sm text-text-secondary block mb-1.5">Live risk band bar (0–100)</span>
-                    <div className="h-5 w-full rounded overflow-hidden flex border border-border-subtle text-[10px] font-label">
+                    <span className="font-label text-label-sm text-text-secondary block mb-1.5">Current risk levels</span>
+                    <div className="h-6 w-full rounded overflow-hidden flex border border-border-subtle text-[11px] font-label">
                       <div style={{ width: `${medPct}%` }} className="bg-teal-tint text-on-teal-tint flex items-center justify-center">Looks normal</div>
-                      <div style={{ width: `${highPct - medPct}%` }} className="bg-info-tint text-on-info-tint flex items-center justify-center">Glance</div>
+                      <div style={{ width: `${highPct - medPct}%` }} className="bg-info-tint text-on-info-tint flex items-center justify-center">Worth a glance</div>
                       <div style={{ width: `${critPct - highPct}%` }} className="bg-warning-tint text-on-warning-tint flex items-center justify-center">Review soon</div>
-                      <div style={{ width: `${100 - critPct}%` }} className="bg-danger-tint text-on-danger-tint flex items-center justify-center">Now</div>
+                      <div style={{ width: `${100 - critPct}%` }} className="bg-danger-tint text-on-danger-tint flex items-center justify-center">Review now</div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2 text-label-sm text-text-secondary">
+                      <span>Looks normal: below {medPct}</span>
+                      <span>Worth a glance: {medPct}–{highPct - 1}</span>
+                      <span>Review soon: {highPct}–{critPct - 1}</span>
+                      <span>Review now: {critPct}+</span>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-body-sm">
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-md text-text-secondary">Flag as Worth a glance at score &ge;</span>
-                      <input
-                        type="number"
-                        disabled={!canEditGlobal}
-                        value={riskForm.medium_min}
-                        onChange={(e) => setRiskForm((p) => ({ ...p, medium_min: e.target.value }))}
-                        className="px-3 py-2 rounded bg-surface border border-border-subtle text-text-primary tabular-nums"
-                      />
-                      {fieldErrors['risk.medium_min'] && <span className="text-on-danger-tint text-label-sm">{fieldErrors['risk.medium_min']}</span>}
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-md text-text-secondary">Flag as High risk (Review soon) at score &ge;</span>
-                      <input
-                        type="number"
-                        disabled={!canEditGlobal}
-                        value={riskForm.high_min}
-                        onChange={(e) => setRiskForm((p) => ({ ...p, high_min: e.target.value }))}
-                        className="px-3 py-2 rounded bg-surface border border-border-subtle text-text-primary tabular-nums"
-                      />
-                      {fieldErrors['risk.high_min'] && <span className="text-on-danger-tint text-label-sm">{fieldErrors['risk.high_min']}</span>}
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-md text-text-secondary">Flag as Critical (Review now) at score &ge;</span>
-                      <input
-                        type="number"
-                        disabled={!canEditGlobal}
-                        value={riskForm.critical_min}
-                        onChange={(e) => setRiskForm((p) => ({ ...p, critical_min: e.target.value }))}
-                        className="px-3 py-2 rounded bg-surface border border-border-subtle text-text-primary tabular-nums"
-                      />
-                      {fieldErrors['risk.critical_min'] && <span className="text-on-danger-tint text-label-sm">{fieldErrors['risk.critical_min']}</span>}
-                    </label>
-                  </div>
+                  {canEditGlobal && (
+                    <div className="flex flex-col gap-2">
+                      <span className="font-label text-label-sm text-text-secondary">Quick presets</span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {RISK_PRESETS.map((preset) => {
+                          const selected =
+                            Number(riskForm.medium_min) === preset.medium_min &&
+                            Number(riskForm.high_min) === preset.high_min &&
+                            Number(riskForm.critical_min) === preset.critical_min
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() =>
+                                setRiskForm((p) => ({
+                                  ...p,
+                                  medium_min: preset.medium_min,
+                                  high_min: preset.high_min,
+                                  critical_min: preset.critical_min,
+                                }))
+                              }
+                              className={`text-left p-3 rounded border transition-colors ${
+                                selected
+                                  ? 'border-primary-deep bg-teal-tint/35'
+                                  : 'border-border-subtle bg-surface hover:border-border-active'
+                              }`}
+                            >
+                              <span className="font-label text-label-md text-text-primary block">{preset.label}</span>
+                              <span className="text-label-sm text-text-secondary block mt-0.5">{preset.desc}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
 
-                  <MoreDetails label="Show advanced settings (SLA hours & report assumptions)" count={3}>
+                  <MoreDetails label="More options" collapseLabel="Show fewer options" count={4}>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-body-sm pt-2 border-t border-border-subtle">
+                      <label className="flex flex-col gap-1">
+                        <span className="font-label text-label-md text-text-secondary">Worth a glance starts at</span>
+                        <input
+                          type="number"
+                          disabled={!canEditGlobal}
+                          value={riskForm.medium_min}
+                          onChange={(e) => setRiskForm((p) => ({ ...p, medium_min: e.target.value }))}
+                          className="px-3 py-2 rounded bg-surface border border-border-subtle text-text-primary tabular-nums"
+                        />
+                        {fieldErrors['risk.medium_min'] && <span className="text-on-danger-tint text-label-sm">{fieldErrors['risk.medium_min']}</span>}
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="font-label text-label-md text-text-secondary">Review soon starts at</span>
+                        <input
+                          type="number"
+                          disabled={!canEditGlobal}
+                          value={riskForm.high_min}
+                          onChange={(e) => setRiskForm((p) => ({ ...p, high_min: e.target.value }))}
+                          className="px-3 py-2 rounded bg-surface border border-border-subtle text-text-primary tabular-nums"
+                        />
+                        {fieldErrors['risk.high_min'] && <span className="text-on-danger-tint text-label-sm">{fieldErrors['risk.high_min']}</span>}
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="font-label text-label-md text-text-secondary">Review now starts at</span>
+                        <input
+                          type="number"
+                          disabled={!canEditGlobal}
+                          value={riskForm.critical_min}
+                          onChange={(e) => setRiskForm((p) => ({ ...p, critical_min: e.target.value }))}
+                          className="px-3 py-2 rounded bg-surface border border-border-subtle text-text-primary tabular-nums"
+                        />
+                        {fieldErrors['risk.critical_min'] && <span className="text-on-danger-tint text-label-sm">{fieldErrors['risk.critical_min']}</span>}
+                      </label>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-body-sm pt-2 border-t border-border-subtle">
                       {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((p) => (
                         <label key={p} className="flex flex-col gap-1">
-                          <span className="font-label text-label-sm text-text-secondary">{p} review target (hours)</span>
+                          <span className="font-label text-label-sm text-text-secondary">
+                            {getEnumLabel('PRIORITIES', p)} review target (hours)
+                          </span>
                           <input
                             type="number"
                             disabled={!canEditGlobal}
@@ -693,7 +783,7 @@ export default function Settings() {
                           checked={Boolean(riskForm.anomaly_alerts_enabled)}
                           onChange={(e) => setRiskForm((p) => ({ ...p, anomaly_alerts_enabled: e.target.checked }))}
                         />
-                        <span>Create MEDIUM review alerts for extreme unusualness scores</span>
+                        <span>Flag unusual payment behaviour automatically</span>
                       </label>
                       <label className="flex flex-col gap-1">
                         <span className="font-label text-label-sm text-text-secondary">Unusual-behaviour alert percentile</span>
@@ -718,7 +808,7 @@ export default function Settings() {
                         disabled={globalBusy}
                         className="px-4 py-2 rounded bg-primary-deep text-on-primary-deep text-label-md font-label disabled:opacity-50"
                       >
-                        {globalBusy ? 'Saving…' : 'Save risk levels'}
+                        {globalBusy ? 'Saving…' : 'Save'}
                       </button>
                     </div>
                   )}
@@ -727,21 +817,23 @@ export default function Settings() {
 
               {activeSection === 'api' && canManageUsers && (
                 <section className="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3">
-                  <h2 className="font-headline text-headline-md text-text-primary">Connection Key</h2>
+                  <h2 className="font-headline text-headline-md text-text-primary">Connect another system</h2>
                   <p className="text-body-sm text-text-secondary">
-                    Demo ingestion key (not connected to any real payment gateway). Stored strictly as a hash and shown once on creation.
+                    Demo key for sending sample payments from another app. Not connected to any real bank.
                   </p>
                   <div className="p-3.5 rounded bg-card-elevated border border-border-subtle flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="font-label text-label-md text-text-primary block">Demo Ingestion API Key</span>
+                      <span className="font-label text-label-md text-text-primary block">
+                        {isDetailed ? 'Demo Ingestion API Key' : 'System connection key'}
+                      </span>
                       <span className="font-mono text-mono-sm text-text-secondary">
                         {apiKeyMeta?.configured
                           ? `${apiKeyMeta.prefix || 'pg_demo_'}••••••••••••••••${apiKeyMeta.last4 || ''}`
-                          : 'Not yet generated'}
+                          : 'Not yet created'}
                       </span>
                       {apiKeyMeta?.rotated_at && (
                         <span className="text-label-sm text-text-secondary block mt-0.5">
-                          Last rotated {formatIST(apiKeyMeta.rotated_at)}
+                          Last updated {isDetailed ? formatIST(apiKeyMeta.rotated_at) : 'earlier'}
                         </span>
                       )}
                     </div>
@@ -750,7 +842,7 @@ export default function Settings() {
                       onClick={() => setRotateConfirmOpen(true)}
                       className="px-3.5 py-2 rounded bg-danger-tint text-on-danger-tint font-label text-label-md hover:opacity-90"
                     >
-                      Rotate key
+                      Create new key
                     </button>
                   </div>
                 </section>
@@ -760,9 +852,9 @@ export default function Settings() {
                 <section className="flex flex-col gap-3">
                   <div className="bg-card border border-border-subtle rounded-md px-gutter-lg py-4 flex items-center justify-between">
                     <div>
-                      <h2 className="font-headline text-headline-md text-text-primary">Activity Log</h2>
+                      <h2 className="font-headline text-headline-md text-text-primary">Activity history</h2>
                       <p className="text-body-sm text-text-secondary">
-                        Append-only record of key actions ({canManageUsers || can('audit:read_all') ? 'workspace-wide' : 'your own actions'}).
+                        Permanent record of key actions ({canManageUsers || can('audit:read_all') ? 'whole workspace' : 'your own actions'}).
                       </p>
                     </div>
                   </div>
@@ -782,15 +874,15 @@ export default function Settings() {
             </div>
           </div>
 
-          <NextStep text="Return to Overview when you are done updating your preferences." actionLabel="Go to Overview" to="/overview" />
+          <NextStep text="Done updating your settings? Head back to Home." actionLabel="Go to Home" to="/overview" />
         </>
       )}
 
       <ConfirmDialog
         open={rotateConfirmOpen}
-        title="Rotate Demo Ingestion API Key"
-        message="Rotating the Demo Ingestion API Key immediately stops the old key from working. Copy the new key right away because it is shown only once."
-        confirmLabel="Rotate key"
+        title="Create new connection key"
+        message="Making a new key stops the old key from working right away. Copy the new key immediately because it is shown once."
+        confirmLabel="Create new key"
         tone="danger"
         busy={rotateBusy}
         onCancel={() => setRotateConfirmOpen(false)}
@@ -802,12 +894,12 @@ export default function Settings() {
           className="fixed inset-0 z-50 bg-primary-deep/40 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="New Demo Ingestion API Key"
+          aria-label="New connection key"
         >
           <div className="bg-card border border-border-subtle rounded-lg p-gutter-lg max-w-lg w-full shadow-xl flex flex-col gap-4">
-            <h3 className="font-headline text-headline-md text-text-primary">New Demo Ingestion API Key</h3>
+            <h3 className="font-headline text-headline-md text-text-primary">Your new connection key</h3>
             <p className="text-body-sm text-on-warning-tint bg-warning-tint/60 p-2.5 rounded">
-              Copy this key now. It is stored only as a SHA-256 hash and will never be shown again.
+              Copy this key now. We keep only a safe scrambled check, so it will not be shown again.
             </p>
             <div className="p-3 rounded bg-surface border border-border-subtle font-mono text-mono-sm break-all select-all text-text-primary">
               {plaintextKeyModal.api_key}
@@ -817,11 +909,11 @@ export default function Settings() {
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(plaintextKeyModal.api_key)
-                  addToast('Copied API key to clipboard', 'success')
+                  addToast('Copied connection key', 'success')
                 }}
                 className="px-3.5 py-2 rounded bg-card border border-border-subtle font-label text-label-md"
               >
-                Copy Key
+                Copy key
               </button>
               <button
                 type="button"

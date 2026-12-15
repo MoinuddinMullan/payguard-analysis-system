@@ -19,7 +19,7 @@ def _login_roles(client: TestClient, db: Any) -> dict[str, str]:
     creds = seed_default_users(db)
     tokens: dict[str, str] = {}
     for c in creds:
-        r = client.post("/api/auth/login", json={"email": c["email"], "password": c["password"]})
+        r = client.post("/api/auth/login", json={"username": c["username"], "password": c["password"]})
         assert r.status_code == 200
         tokens[c["role"]] = r.json()["access_token"]
     return tokens
@@ -36,14 +36,15 @@ def test_append_only_predictions_dedup_alerts_flagged_hold_and_state_machine(
     try:
         tokens = _login_roles(client, in_memory_db)
         admin_hdr = {"Authorization": f"Bearer {tokens['admin']}"}
-        fraud_hdr = {"Authorization": f"Bearer {tokens['fraud_analyst']}"}
-        fin_hdr = {"Authorization": f"Bearer {tokens['financial_analyst']}"}
+        comp_hdr = {"Authorization": f"Bearer {tokens['company']}"}
+        demo_cid = (in_memory_db["users"].find_one({"is_demo": True}) or {}).get("company_id", "CMP-0001")
 
         df = generate_demo_transactions(size=8000, days=30, seed=42, end_date="2026-12-09")
         for rec in df.to_dict("records"):
             rec["transaction_time"] = rec["transaction_time"].to_pydatetime()
             rec["created_at"] = rec["created_at"].to_pydatetime()
             rec["updated_at"] = rec["updated_at"].to_pydatetime()
+            rec["company_id"] = demo_cid
             rec["latest_prediction"] = None
             in_memory_db["transactions"].insert_one(rec)
 
@@ -71,9 +72,9 @@ def test_append_only_predictions_dedup_alerts_flagged_hold_and_state_machine(
         assert success_txn is not None
         tid = success_txn["transaction_id"]
 
-        p1 = client.post("/api/fraud/predict", headers=fraud_hdr, json={"transaction_id": tid, "force": True})
+        p1 = client.post("/api/fraud/predict", headers=comp_hdr, json={"transaction_id": tid, "force": True})
         assert p1.status_code == 200, p1.text
-        p2 = client.post("/api/fraud/predict", headers=fraud_hdr, json={"transaction_id": tid, "force": True})
+        p2 = client.post("/api/fraud/predict", headers=comp_hdr, json={"transaction_id": tid, "force": True})
         assert p2.status_code == 200
 
         preds = list(in_memory_db["fraud_predictions"].find({"transaction_id": tid}))
@@ -119,28 +120,20 @@ def test_append_only_predictions_dedup_alerts_flagged_hold_and_state_machine(
         assert flagged_txn["status_before_flag"] == "SUCCESS"
 
         case_id = r1["case"]["case_id"]
-        # Verify financial_analyst cannot dispose (403)
-        forb = client.patch(
-            f"/api/investigations/{case_id}",
-            headers=fin_hdr,
-            json={"disposition": "CONFIRMED_FRAUD", "reason": "Blocked test attempt"},
-        )
-        assert forb.status_code == 403
-
         # Verify invalid transition OPEN -> CONFIRMED_FRAUD directly returns 409
         bad_trans = client.patch(
             f"/api/investigations/{case_id}",
-            headers=fraud_hdr,
+            headers=comp_hdr,
             json={"status": "CONFIRMED_FRAUD", "disposition": "CONFIRMED_FRAUD", "reason": "Skipping under review"},
         )
         assert bad_trans.status_code == 409
 
         # Transition OPEN -> UNDER_REVIEW
-        detail_before = client.get(f"/api/investigations/{case_id}", headers=fraud_hdr).json()
+        detail_before = client.get(f"/api/investigations/{case_id}", headers=comp_hdr).json()
         expected_ts = detail_before["case"]["updated_at"]
         rev = client.patch(
             f"/api/investigations/{case_id}",
-            headers=fraud_hdr,
+            headers=comp_hdr,
             json={"status": "UNDER_REVIEW", "expected_updated_at": expected_ts},
         )
         assert rev.status_code == 200
@@ -149,7 +142,7 @@ def test_append_only_predictions_dedup_alerts_flagged_hold_and_state_machine(
         # Stale expected_updated_at -> 409
         stale = client.patch(
             f"/api/investigations/{case_id}",
-            headers=fraud_hdr,
+            headers=comp_hdr,
             json={"priority": "LOW", "expected_updated_at": expected_ts},
         )
         assert stale.status_code == 409
@@ -157,7 +150,7 @@ def test_append_only_predictions_dedup_alerts_flagged_hold_and_state_machine(
         # Disposition without reason >= 10 chars -> 422
         short_reason = client.patch(
             f"/api/investigations/{case_id}",
-            headers=fraud_hdr,
+            headers=comp_hdr,
             json={"disposition": "FALSE_POSITIVE", "reason": "short"},
         )
         assert short_reason.status_code == 422
@@ -165,7 +158,7 @@ def test_append_only_predictions_dedup_alerts_flagged_hold_and_state_machine(
         # Disposition FALSE_POSITIVE -> restores status_before_flag (SUCCESS) and sets label_source="analyst_confirmed"
         fp_res = client.patch(
             f"/api/investigations/{case_id}",
-            headers=fraud_hdr,
+            headers=comp_hdr,
             json={"disposition": "FALSE_POSITIVE", "reason": "Verified genuine customer purchase via travel call."},
         )
         assert fp_res.status_code == 200

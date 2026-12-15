@@ -1,4 +1,4 @@
-export const ROLES = ['admin', 'fraud_analyst', 'financial_analyst', 'viewer']
+export const ROLES = ['admin', 'company']
 
 export const PAYMENT_METHODS = ['UPI', 'CREDIT_CARD', 'DEBIT_CARD', 'WALLET', 'NET_BANKING']
 
@@ -25,7 +25,15 @@ export const MERCHANT_CATEGORIES = ['E-Commerce', 'Grocery', 'Travel', 'Food Del
 
 export const DEVICE_TYPES = ['ANDROID', 'IOS', 'DESKTOP_WEB']
 
-export const DATA_SOURCES = ['original', 'synthetic_demo', 'imported', 'simulator']
+export const DATA_SOURCES = [
+  'original',
+  'synthetic_demo',
+  'imported',
+  'simulator',
+  'gateway_sync',
+  'csv_upload',
+  'ingest_api',
+]
 
 export const LABEL_SOURCES = ['synthetic_generator', 'analyst_confirmed', 'imported_dataset']
 
@@ -77,10 +85,8 @@ export const DATE_RANGES = [
 ]
 
 export const ROLE_LABELS = {
-  admin: 'Administrator',
-  fraud_analyst: 'Fraud Analyst',
-  financial_analyst: 'Financial Analyst',
-  viewer: 'Viewer',
+  admin: 'Admin',
+  company: 'Company',
 }
 
 export const ROLE_VALUES = ROLES

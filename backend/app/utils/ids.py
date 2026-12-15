@@ -19,6 +19,7 @@ ID_CONFIG: dict[str, tuple[int, int]] = {
     "NTF": (0, 5),
     "MRC": (100, 3),
     "CUST": (1000, 4),
+    "CMP": (0, 4),
 }
 
 

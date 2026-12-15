@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import Sidebar from '../components/Sidebar'
 import ToastContainer from '../components/Toast'
 import Topbar from '../components/Topbar'
+import WelcomeTour from '../components/WelcomeTour'
 
 export default function DashboardLayout() {
   const [collapsed, setCollapsed] = useState(false)
@@ -46,6 +47,7 @@ export default function DashboardLayout() {
         </main>
       </div>
       <ToastContainer />
+      <WelcomeTour />
     </div>
   )
 }

@@ -1,123 +1,123 @@
 export const PAGE_HELP = {
   overview: {
-    whatFor: 'Shows your payment health, top issues, and items needing review at a glance.',
+    whatFor: 'Shows if payments are healthy and points you to your next step.',
     whatCanDo: [
-      'Use the quick-action shortcuts to jump straight to a task in 1–2 clicks.',
-      'Switch the time window in the top bar or open More details for extra breakdowns.',
+      'Use the big shortcut cards to jump straight to your task.',
+      'Switch the date range at the top or open Full details for more charts.',
     ],
     terms: [
-      { label: 'Payments that went through', meaning: 'Successful ÷ (successful + failed). Pending and on-hold payments are excluded.' },
-      { label: 'Payments to double-check', meaning: 'System alerts for review—never automatic fraud proof.' },
+      { label: 'Payments that went through', meaning: 'Finished payments that succeeded. In-progress and on-hold payments are left out.' },
+      { label: 'Payments to double-check', meaning: 'Flagged by the system for a look. Never proof of fraud.' },
     ],
   },
   payments: {
-    whatFor: 'Lets you look up any individual payment, see its timeline, and check its risk score.',
+    whatFor: 'Lets you find any single payment and read its full story.',
     whatCanDo: [
-      'Filter by status, amount, or search by Payment ID or Customer ID.',
-      'Click any payment row to open its full timeline and risk check.',
+      'Search by payment reference, customer, or merchant name.',
+      'Click any row to see what happened and check its risk.',
     ],
     terms: [
-      { label: 'On hold for review', meaning: 'A payment paused automatically after a high-risk alert.' },
-      { label: 'Risk level', meaning: '0–100 score from the active model; an indicator, not proof.' },
+      { label: 'On hold for review', meaning: 'Paused while a team member checks the payment.' },
+      { label: 'Risk', meaning: 'A warning sign only, never proof of fraud.' },
     ],
   },
   failures: {
-    whatFor: 'Explains why payments are failing and highlights unusual failure spikes.',
+    whatFor: 'Shows why payments failed and which problems happen most often.',
     whatCanDo: [
-      'Inspect the top reasons payments fail and click any insight to see those payments.',
-      'Expand More details to view the 2-hour IST time grid and demo partner reliability.',
+      'Read the top failure bars and click a finding to see matching payments.',
+      'Open Show more to see failure trends over time and partner reliability.',
     ],
     terms: [
-      { label: 'Failure rate', meaning: 'Failed payments divided by successful plus failed payments.' },
-      { label: 'Reason not provided', meaning: 'The source record did not include a specific failure code.' },
+      { label: 'Payments that failed', meaning: 'Failed share of finished payments. In-progress payments are left out.' },
+      { label: 'Reason not provided', meaning: 'The payment record did not include a reason code.' },
     ],
   },
   fraud: {
-    whatFor: 'Lists suspicious payments flagged by PayGuard models so analysts can review them.',
+    whatFor: 'Lists payments held for review so the team can inspect them.',
     whatCanDo: [
-      'Click any row to see what stood out in the data.',
-      'Analysts can score a single payment or open a review case.',
+      'Click any row to see what stood out.',
+      'Click Review now to open the review cases queue.',
     ],
     terms: [
-      { label: 'Worth a glance / Review soon / Review now', meaning: 'Plain bands set by your Risk Thresholds in Settings.' },
-      { label: 'Unusual-behaviour score', meaning: '0–1 outlier score; completely separate from fraud probability.' },
+      { label: 'Risk guide', meaning: 'Looks normal, Worth a glance, Review soon, Review now.' },
+      { label: 'Unusual behaviour', meaning: 'How different a payment looks from normal. Not a fraud chance.' },
     ],
   },
   cases: {
-    whatFor: 'Lets authorized fraud analysts review evidence, add notes, and save a final decision.',
+    whatFor: 'Lets authorized team members inspect flagged payments and save a final decision.',
     whatCanDo: [
-      'Select a case on the left, move it to In review, and write notes.',
-      'Record Confirm as fraud or Not fraud (false alarm) with a short written reason.',
+      'Pick a payment on the left, read what stood out, and leave a note.',
+      'Choose Confirm as fraud or Not fraud with a short written reason.',
     ],
     terms: [
-      { label: 'Not fraud (false alarm)', meaning: 'Clears the alert and restores the payment’s earlier status.' },
-      { label: 'Confirm as fraud', meaning: 'Saves a human verdict in the permanent audit log; does not auto-retrain models.' },
+      { label: 'Not fraud (false alarm)', meaning: 'Clears the alert and returns the payment to its earlier status.' },
+      { label: 'Confirm as fraud', meaning: 'Saves your human decision permanently in activity history.' },
     ],
   },
   customers: {
-    whatFor: 'Shows anonymized customer payment patterns without storing personal names or card data.',
+    whatFor: 'Shows privacy-safe customer activity with no personal names or card details.',
     whatCanDo: [
-      'Spot customers with repeated failures or unusual device/spending activity.',
-      'Click any Customer ID to view linked devices and recent payments.',
+      'Spot customers with unusual activity or repeated failures.',
+      'Click any row to open their summary.',
     ],
     terms: [
-      { label: 'Anonymized ID', meaning: 'Privacy-safe ID (CUST-####) with coarse state/city only.' },
+      { label: 'Privacy-safe reference', meaning: 'We show only a reference number and city or state.' },
     ],
   },
   merchants: {
-    whatFor: 'Compares reliability and double-check rates across demo merchants.',
+    whatFor: 'Compares how reliably payments go through at each demo store.',
     whatCanDo: [
-      'Spot merchants failing more than usual compared with their category.',
-      'Click a merchant row for failure-reason trends and top payment methods.',
+      'Spot stores that are failing more than usual.',
+      'Click any store to see why its payments failed.',
     ],
     terms: [
-      { label: 'Share of payments double-checked', meaning: 'Alerted payments divided by scored payments for that merchant.' },
+      { label: 'Failing more than usual', meaning: 'More failures than similar stores in the same category.' },
     ],
   },
   monitoring: {
-    whatFor: 'Control room for PayGuard’s built-in payment simulator and live alert scoring.',
+    whatFor: 'Shows sample demo payments arriving live so you can test risk checks.',
     whatCanDo: [
-      'Start, pause, or clear the simulated feed while testing alert thresholds.',
+      'Press Start or Pause to control the demo payment feed.',
     ],
     terms: [
-      { label: 'Simulated stream', meaning: 'Fictional demo payments only—never connected to a real bank or gateway.' },
+      { label: 'Demo payments', meaning: 'Sample data only. Never connected to any real bank.' },
     ],
   },
   reports: {
-    whatFor: 'Creates clear executive summaries and downloadable CSV or PDF files.',
+    whatFor: 'Builds plain summaries you can download as CSV or PDF.',
     whatCanDo: [
-      'Pick a report type and time window, generate it, then download CSV or PDF.',
+      'Pick a date range, pick a report type, and click Download.',
     ],
     terms: [
-      { label: 'Recovery estimate', meaning: 'Uses your configured retry rate assumption, not a measured outcome.' },
+      { label: 'Demo data notice', meaning: 'Reports use demo data and clearly mark every estimate.' },
     ],
   },
   notifications: {
-    whatFor: 'Collects high-risk alerts, failure spikes, model updates, and system notices.',
+    whatFor: 'Collects updates that need action or share workspace news.',
     whatCanDo: [
-      'Filter by Fraud, Failures, Models, or Unread, and jump straight to the matching page.',
+      'Switch between Needs action, Updates, and Everything, or mark items read.',
     ],
     terms: [],
   },
   settings: {
-    whatFor: 'Lets you manage your account and lets admins configure risk cut-offs and team access.',
+    whatFor: 'Lets you update your account and lets admins set workspace risk levels.',
     whatCanDo: [
-      'Update your name, password, and notification preferences under Me.',
-      'Admins can adjust risk bands, manage users, rotate the ingestion key, and view audit logs.',
+      'Update your name, password, and notification alerts under My account.',
+      'Admins can choose Relaxed, Balanced, or Strict presets and manage team access.',
     ],
     terms: [
-      { label: 'Ingestion API key', meaning: 'Used only for demo transaction ingestion; never a real gateway key.' },
+      { label: 'Connect another system', meaning: 'Key for sending demo payments from another app. Not a real bank.' },
     ],
   },
   models: {
-    whatFor: 'Advanced workbench to train, compare, and deploy demo fraud-scoring models.',
+    whatFor: 'Advanced screen showing how well fraud detection worked on demo data.',
     whatCanDo: [
-      'Review plain quality scores for the active model.',
-      'Open Customize / More details to compare ROC/PR curves, features, or train new models.',
+      'Read the plain summary sentences for the active check.',
+      'Open Full details to compare charts, scores, or run new tests.',
     ],
     terms: [
-      { label: 'Fraud caught (Recall)', meaning: 'Share of demo fraud cases caught by the model.' },
-      { label: 'Alerts that are right (Precision)', meaning: 'Share of flagged payments that were truly fraud.' },
+      { label: 'How much fraud it catches', meaning: 'Out of 100 demo fraud cases, how many the check caught.' },
+      { label: 'How often alerts are right', meaning: 'Out of 100 alerts, how many turned out to be fraud.' },
     ],
   },
 }

@@ -7,6 +7,7 @@ export default function ChartCard({
   title,
   termKey,
   subtitle,
+  howToRead,
   badge,
   actions,
   loading = false,
@@ -51,6 +52,11 @@ export default function ChartCard({
         <EmptyState message={emptyMessage} compact />
       ) : (
         <div className="w-full min-w-0">{children}</div>
+      )}
+      {howToRead && !loading && !error && !empty && (
+        <p className="text-label-sm text-text-secondary border-t border-border-subtle pt-2">
+          <strong className="font-label text-text-primary">How to read this:</strong> {howToRead}
+        </p>
       )}
     </section>
   )

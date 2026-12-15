@@ -89,7 +89,7 @@ class SimulatorManager:
                     entity_id="simulator",
                     deep_link="/monitoring",
                     dedupe_key=f"sim_pause:{int(utc_now().timestamp() // 10)}",
-                    roles=[Role.ADMIN.value, Role.FRAUD_ANALYST.value],
+                    roles=[Role.ADMIN.value],
                 )
             except Exception:
                 pass
@@ -165,7 +165,7 @@ class SimulatorManager:
                     entity_id="simulator",
                     deep_link="/monitoring",
                     dedupe_key=f"sim_cap:{sim_count}",
-                    roles=[Role.ADMIN.value, Role.FRAUD_ANALYST.value],
+                    roles=[Role.ADMIN.value],
                 )
             except Exception:
                 pass

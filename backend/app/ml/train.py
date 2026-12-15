@@ -34,6 +34,7 @@ from app.ml.feature_engineering import MODEL_FEATURES, assert_feature_bundle_saf
 from app.ml.model_registry import register_model_artifact
 from app.ml.preprocessing import build_preprocessor
 from app.schemas.enums import ExperimentStatus, ModelStatus, NotificationCategory, Role, Severity
+from app.security.tenant import get_demo_company_id
 from app.services.audit_service import log_audit
 from app.services.notification_service import notify
 from app.utils.errors import ConflictError, ValidationAppError
@@ -61,8 +62,11 @@ def load_training_dataframe(
     dataset: str = "synthetic_demo",
     use_analyst_labels: bool = False,
 ) -> pd.DataFrame:
-    """Load labelled transactions from MongoDB for training/evaluation."""
+    """Load labelled transactions strictly from the Demo company (M-06)."""
     query: dict[str, Any] = {"is_fraud": {"$in": [True, False]}}
+    demo_cid = get_demo_company_id(db)
+    if demo_cid:
+        query["company_id"] = demo_cid
     if dataset == "synthetic_demo":
         query["data_source"] = "synthetic_demo"
     elif dataset == "all_labelled":
@@ -643,7 +647,7 @@ def execute_training_experiment(
                 entity_id=experiment_id,
                 deep_link=f"/ml-lab?experiment={experiment_id}",
                 dedupe_key=f"experiment:{experiment_id}",
-                roles=[Role.ADMIN.value, Role.FRAUD_ANALYST.value],
+                roles=[Role.ADMIN.value],
             )
         except Exception:
             pass

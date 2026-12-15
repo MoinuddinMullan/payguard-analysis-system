@@ -26,7 +26,7 @@ def _seed_and_login(client: TestClient, db: Any) -> dict[str, str]:
     creds = seed_default_users(db)
     tokens: dict[str, str] = {}
     for c in creds:
-        res = client.post("/api/auth/login", json={"email": c["email"], "password": c["password"]})
+        res = client.post("/api/auth/login", json={"username": c["username"], "password": c["password"]})
         assert res.status_code == 200, res.text
         tokens[c["role"]] = res.json()["access_token"]
     return tokens
@@ -39,6 +39,7 @@ def test_hashing_self_test() -> None:
 def test_schema_and_index_coverage() -> None:
     expected_collections = {
         "users",
+        "company_connections",
         "transactions",
         "fraud_predictions",
         "fraud_alerts",
@@ -78,20 +79,20 @@ def test_every_api_route_declares_access_policy() -> None:
 def test_login_generic_errors_logout_revocation_and_deactivation(client: TestClient, in_memory_db: Any) -> None:
     tokens = _seed_and_login(client, in_memory_db)
 
-    # Unknown email, wrong password, inactive user must return identical generic 401 message
-    r_unknown = client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "SomePassword123"})
-    r_wrong = client.post("/api/auth/login", json={"email": "admin@example.com", "password": "WrongPassword123"})
+    # Unknown username & wrong password must return identical generic 401 message
+    r_unknown = client.post("/api/auth/login", json={"username": "nobody-co", "password": "SomePassword123"})
+    r_wrong = client.post("/api/auth/login", json={"username": "admin", "password": "WrongPassword123"})
     assert r_unknown.status_code == 401
     assert r_wrong.status_code == 401
-    assert r_unknown.json()["error"]["message"] == "Invalid email or password."
-    assert r_wrong.json()["error"]["message"] == "Invalid email or password."
+    assert r_unknown.json()["error"]["message"] == "Invalid company name or password."
+    assert r_wrong.json()["error"]["message"] == "Invalid company name or password."
 
     # Check /auth/me works
     admin_headers = {"Authorization": f"Bearer {tokens['admin']}"}
     me = client.get("/api/auth/me", headers=admin_headers)
     assert me.status_code == 200
     assert me.json()["user"]["role"] == "admin"
-    assert "users:manage" in me.json()["permissions"]
+    assert "companies:manage" in me.json()["permissions"]
 
     # Logout revokes token jti
     out = client.post("/api/auth/logout", headers=admin_headers)
@@ -100,11 +101,11 @@ def test_login_generic_errors_logout_revocation_and_deactivation(client: TestCli
     assert me_after.status_code == 401
     assert me_after.json()["error"]["code"] == "UNAUTHENTICATED"
 
-    # Deactivated user rejected immediately even with valid unexpired token
-    viewer_headers = {"Authorization": f"Bearer {tokens['viewer']}"}
-    assert client.get("/api/auth/me", headers=viewer_headers).status_code == 200
-    in_memory_db["users"].update_one({"email": "viewer@example.com"}, {"$set": {"is_active": False}})
-    assert client.get("/api/auth/me", headers=viewer_headers).status_code == 401
+    # Deactivated company rejected immediately even with valid unexpired token
+    comp_headers = {"Authorization": f"Bearer {tokens['company']}"}
+    assert client.get("/api/auth/me", headers=comp_headers).status_code == 200
+    in_memory_db["users"].update_one({"username_lower": "payguard demo"}, {"$set": {"is_active": False}})
+    assert client.get("/api/auth/me", headers=comp_headers).status_code == 401
 
 
 def test_login_rate_limit(client: TestClient, in_memory_db: Any) -> None:
@@ -121,30 +122,12 @@ def test_login_rate_limit(client: TestClient, in_memory_db: Any) -> None:
 def test_rbac_denial_matrix_phase1_routes(client: TestClient, in_memory_db: Any) -> None:
     tokens = _seed_and_login(client, in_memory_db)
 
-    # Create a target user to test PATCH /users/{id} cleanly
-    admin_headers = {"Authorization": f"Bearer {tokens['admin']}"}
-    created = client.post(
-        "/api/users",
-        headers=admin_headers,
-        json={
-            "full_name": "Temp Analyst",
-            "email": "temp.analyst@example.com",
-            "role": "financial_analyst",
-            "temporary_password": "TempPassword!1",
-        },
-    )
-    assert created.status_code == 201
-    temp_user_id = created.json()["id"]
-
     matrix: list[tuple[str, str, dict[str, Any] | None, dict[str, set[int]]]] = [
-        ("GET", "/api/users", None, {"admin": {200}, "fraud_analyst": {403}, "financial_analyst": {403}, "viewer": {403}}),
-        ("POST", "/api/users", {"full_name": "User X", "email": "x@example.com", "role": "viewer", "temporary_password": "Password123"}, {"admin": {201}, "fraud_analyst": {403}, "financial_analyst": {403}, "viewer": {403}}),
-        ("PATCH", f"/api/users/{temp_user_id}", {"full_name": "Updated Temp"}, {"admin": {200}, "fraud_analyst": {403}, "financial_analyst": {403}, "viewer": {403}}),
-        ("GET", "/api/settings", None, {"admin": {200}, "fraud_analyst": {200}, "financial_analyst": {200}, "viewer": {200}}),
-        ("PATCH", "/api/settings", {"risk": {"medium_min": 35, "high_min": 70, "critical_min": 90}}, {"admin": {200}, "fraud_analyst": {403}, "financial_analyst": {403}, "viewer": {403}}),
-        ("PATCH", "/api/settings", {"profile": {"full_name": "Self Edited"}}, {"admin": {200}, "fraud_analyst": {200}, "financial_analyst": {200}, "viewer": {200}}),
-        ("POST", "/api/settings/api-key/rotate", None, {"admin": {200}, "fraud_analyst": {403}, "financial_analyst": {403}, "viewer": {403}}),
-        ("GET", "/api/audit-logs", None, {"admin": {200}, "fraud_analyst": {200}, "financial_analyst": {200}, "viewer": {200}}),
+        ("GET", "/api/settings", None, {"admin": {200}, "company": {200}}),
+        ("PATCH", "/api/settings", {"risk": {"medium_min": 35, "high_min": 70, "critical_min": 90}}, {"admin": {200}, "company": {403}}),
+        ("PATCH", "/api/settings", {"profile": {"full_name": "Self Edited"}}, {"admin": {200}, "company": {200}}),
+        ("POST", "/api/settings/api-key/rotate", None, {"admin": {200}, "company": {403}}),
+        ("GET", "/api/audit-logs", None, {"admin": {200}, "company": {200}}),
     ]
 
     for method, path, body, expected in matrix:
@@ -157,6 +140,9 @@ def test_rbac_denial_matrix_phase1_routes(client: TestClient, in_memory_db: Any)
 
 
 def test_must_change_password_and_last_admin_protection(client: TestClient, in_memory_db: Any) -> None:
+    from app.services.user_service import create_user, update_user
+    from app.utils.errors import ConflictError
+
     tokens = _seed_and_login(client, in_memory_db)
     admin_headers = {"Authorization": f"Bearer {tokens['admin']}"}
 
@@ -165,29 +151,31 @@ def test_must_change_password_and_last_admin_protection(client: TestClient, in_m
     admin_id = me["id"]
 
     # Last admin cannot be deactivated or demoted
-    res_deact = client.patch(f"/api/users/{admin_id}", headers=admin_headers, json={"is_active": False})
-    assert res_deact.status_code == 409
-    assert res_deact.json()["error"]["code"] == "CONFLICT"
+    try:
+        update_user(in_memory_db, user_id=admin_id, updates={"is_active": False}, actor=me)
+        assert False, "Expected ConflictError"
+    except ConflictError:
+        pass
 
-    res_demote = client.patch(f"/api/users/{admin_id}", headers=admin_headers, json={"role": "viewer"})
-    assert res_demote.status_code == 409
+    try:
+        update_user(in_memory_db, user_id=admin_id, updates={"role": "company"}, actor=me)
+        assert False, "Expected ConflictError"
+    except ConflictError:
+        pass
 
-    # Create user with must_change_password=True
-    res_create = client.post(
-        "/api/users",
-        headers=admin_headers,
-        json={
-            "full_name": "New Hire",
-            "email": "newhire@example.com",
-            "role": "viewer",
-            "temporary_password": "TempPass!2026",
-            "must_change_password": True,
-        },
+    # Create company with must_change_password=True
+    create_user(
+        in_memory_db,
+        full_name="Temp Co",
+        email="tempco@example.com",
+        role=Role.COMPANY,
+        temporary_password="TempPass!2026",
+        must_change_password=True,
+        actor=me,
     )
-    assert res_create.status_code == 201
 
     login_res = client.post(
-        "/api/auth/login", json={"email": "newhire@example.com", "password": "TempPass!2026"}
+        "/api/auth/login", json={"username": "Temp Co", "password": "TempPass!2026"}
     )
     assert login_res.status_code == 200
     hire_headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
@@ -210,7 +198,7 @@ def test_must_change_password_and_last_admin_protection(client: TestClient, in_m
 def test_settings_validation_api_key_and_audit_privacy(client: TestClient, in_memory_db: Any) -> None:
     tokens = _seed_and_login(client, in_memory_db)
     admin_headers = {"Authorization": f"Bearer {tokens['admin']}"}
-    viewer_headers = {"Authorization": f"Bearer {tokens['viewer']}"}
+    comp_headers = {"Authorization": f"Bearer {tokens['company']}"}
 
     # Invalid threshold ordering -> 422 with field details
     bad = client.patch(
@@ -233,21 +221,21 @@ def test_settings_validation_api_key_and_audit_privacy(client: TestClient, in_me
     assert "hash" not in get_admin["global_settings"]["api_key"]
     assert get_admin["global_settings"]["api_key"]["last4"] == raw_key[-4:]
 
-    get_viewer = client.get("/api/settings", headers=viewer_headers).json()
-    assert "api_key" not in get_viewer["global_settings"]
+    get_comp = client.get("/api/settings", headers=comp_headers).json()
+    assert "api_key" not in get_comp["global_settings"]
 
-    # Audit logs: admin sees all; viewer sees only own; no secret keys or raw keys in logs
+    # Audit logs: admin sees all; company sees only own; no secret keys or raw keys in logs
     logs_admin = client.get("/api/audit-logs", headers=admin_headers).json()
-    assert logs_admin["total"] >= 4
+    assert logs_admin["total"] >= 2
     for entry in logs_admin["items"]:
         assert raw_key not in str(entry)
         for container in (entry.get("before_summary") or {}, entry.get("after_summary") or {}):
             for k in container:
                 assert not FORBIDDEN_AUDIT_KEY_RE.search(k)
 
-    logs_viewer = client.get("/api/audit-logs", headers=viewer_headers).json()
-    viewer_me = client.get("/api/auth/me", headers=viewer_headers).json()["user"]
-    assert all(item["actor_user_id"] == viewer_me["id"] for item in logs_viewer["items"])
+    logs_comp = client.get("/api/audit-logs", headers=comp_headers).json()
+    comp_me = client.get("/api/auth/me", headers=comp_headers).json()["user"]
+    assert all(item["actor_user_id"] == comp_me["id"] for item in logs_comp["items"])
 
 
 def test_error_shapes_headers_and_cors(client: TestClient, in_memory_db: Any) -> None:
@@ -257,11 +245,11 @@ def test_error_shapes_headers_and_cors(client: TestClient, in_memory_db: Any) ->
     # 401
     r401 = client.get("/api/settings")
     # 403
-    r403 = client.get("/api/users", headers={"Authorization": f"Bearer {tokens['viewer']}"})
+    r403 = client.get("/api/models", headers={"Authorization": f"Bearer {tokens['company']}"})
     # 404
-    r404 = client.patch("/api/users/nonexistent-id", headers=admin_headers, json={"full_name": "Abc"})
+    r404 = client.get("/api/transactions/TXN-DOES-NOT-EXIST", headers=admin_headers)
     # 422
-    r422 = client.post("/api/auth/login", json={"email": "x"})
+    r422 = client.post("/api/auth/login", json={"username": "x"})
 
     for resp, code in ((r401, "UNAUTHENTICATED"), (r403, "FORBIDDEN"), (r404, "NOT_FOUND"), (r422, "VALIDATION_ERROR")):
         body = resp.json()
@@ -306,4 +294,4 @@ def test_ids_mask_email_and_log_redaction(in_memory_db: Any) -> None:
     rec = logging.LogRecord("test", logging.INFO, "x.py", 1, "uri=mongodb+srv://u:p@host/db", None, None)
     assert flt.filter(rec)
     assert "u:p" not in rec.msg
-    assert set(ROLE_PERMISSIONS.keys()) == {Role.ADMIN, Role.FRAUD_ANALYST, Role.FINANCIAL_ANALYST, Role.VIEWER}
+    assert set(ROLE_PERMISSIONS.keys()) == {Role.ADMIN, Role.COMPANY}

@@ -7,9 +7,20 @@ from enum import Enum
 
 class Role(str, Enum):
     ADMIN = "admin"
-    FRAUD_ANALYST = "fraud_analyst"
-    FINANCIAL_ANALYST = "financial_analyst"
-    VIEWER = "viewer"
+    COMPANY = "company"
+
+
+class AccountStatus(str, Enum):
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+
+
+class ConnectionStatus(str, Enum):
+    NOT_CONNECTED = "not_connected"
+    CONNECTED = "connected"
+    INVALID_CREDENTIALS = "invalid_credentials"
+    ERROR = "error"
+    DISABLED = "disabled"
 
 
 class PaymentMethod(str, Enum):
@@ -55,6 +66,9 @@ class DataSource(str, Enum):
     SYNTHETIC_DEMO = "synthetic_demo"
     IMPORTED = "imported"
     SIMULATOR = "simulator"
+    GATEWAY_SYNC = "gateway_sync"
+    CSV_UPLOAD = "csv_upload"
+    INGEST_API = "ingest_api"
 
 
 class LabelSource(str, Enum):

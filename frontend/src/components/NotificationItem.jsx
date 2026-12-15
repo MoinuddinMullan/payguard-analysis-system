@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
-import { formatIST, formatRelative } from '../utils/format'
+import { useViewMode } from '../context/ViewModeContext'
+import { formatFriendlyTime, formatIST, formatRelative } from '../utils/format'
 import { ICONS } from '../utils/icons'
+import { plainTextCleanup } from '../utils/labels'
 import StatusBadge from './StatusBadge'
 
 const CAT_ICON = {
@@ -14,8 +16,11 @@ const CAT_ICON = {
 }
 
 export default function NotificationItem({ item, onMarkRead }) {
+  const { isDetailed } = useViewMode()
   const Icon = CAT_ICON[item.category] || ICONS.info
   const unread = !item.is_read
+  const title = isDetailed ? item.title : plainTextCleanup(item.title)
+  const message = isDetailed ? item.message : plainTextCleanup(item.message)
 
   return (
     <article
@@ -36,13 +41,15 @@ export default function NotificationItem({ item, onMarkRead }) {
               </>
             )}
             <h3 className={`text-body-md text-text-primary ${unread ? 'font-semibold' : 'font-medium'}`}>
-              {item.title}
+              {title}
             </h3>
             <StatusBadge status={item.severity} />
           </div>
-          <p className="text-body-sm text-text-secondary">{item.message}</p>
+          <p className="text-body-sm text-text-secondary">{message}</p>
           <div className="flex flex-wrap items-center gap-3 text-label-sm text-text-secondary mt-0.5">
-            <span title={formatIST(item.created_at)}>{formatRelative(item.created_at)}</span>
+            <span title={isDetailed ? formatIST(item.created_at) : formatFriendlyTime(item.created_at)}>
+              {formatRelative(item.created_at)}
+            </span>
             {item.deep_link && (
               <Link
                 to={item.deep_link}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   CartesianGrid,
@@ -27,6 +27,7 @@ import PlainSummary from '../components/PlainSummary'
 import ScopeNote from '../components/ScopeNote'
 import StatusBadge from '../components/StatusBadge'
 import Term from '../components/Term'
+import WelcomeTour from '../components/WelcomeTour'
 import { useFilters } from '../context/FilterContext'
 import { useToast } from '../context/ToastContext'
 import { useViewMode } from '../context/ViewModeContext'
@@ -36,26 +37,23 @@ import { getOverview } from '../services/analyticsService'
 import { downloadReport, generateReport } from '../services/reportService'
 import { CHART_COLORS } from '../utils/chartColors'
 import { PAYMENT_METHOD_LABELS } from '../utils/constants'
-import { formatDelta, formatINRCompact, formatISTTimeOnly, formatNumber, formatPercent } from '../utils/format'
+import {
+  formatDelta,
+  formatFriendlyRef,
+  formatINRCompact,
+  formatISTTimeOnly,
+  formatNumber,
+  formatPercent,
+} from '../utils/format'
 import { ICONS } from '../utils/icons'
 import { friendlyReason, friendlyStatus } from '../utils/labels'
 import { summarizeOverview } from '../utils/summaries'
-
-const START_HERE_STORAGE_KEY = 'payguard.startHereDismissed'
 
 const STATUS_DONUT_COLOR = {
   SUCCESS: CHART_COLORS.success,
   FAILED: CHART_COLORS.failed,
   PENDING: CHART_COLORS.pending,
   FLAGGED: CHART_COLORS.flagged,
-}
-
-function loadStartHereDismissed() {
-  try {
-    return localStorage.getItem(START_HERE_STORAGE_KEY) === 'true'
-  } catch {
-    return false
-  }
 }
 
 export default function Overview() {
@@ -65,21 +63,10 @@ export default function Overview() {
   const { can } = usePermissions()
   const { isSimple, isDetailed } = useViewMode()
 
-  const [startHereDismissed, setStartHereDismissed] = useState(loadStartHereDismissed)
-
   const { data, loading, error, reload } = useApi(
     (signal) => getOverview(filters?.rangeQuery || { range: '30d' }, signal),
     [JSON.stringify(filters?.rangeQuery || {})],
   )
-
-  function handleDismissStartHere() {
-    setStartHereDismissed(true)
-    try {
-      localStorage.setItem(START_HERE_STORAGE_KEY, 'true')
-    } catch {
-      /* ignore storage errors */
-    }
-  }
 
   async function handleExportDashboard() {
     try {
@@ -106,37 +93,44 @@ export default function Overview() {
   const valDelta = formatDelta(kpis?.total_transaction_value?.delta_pct)
 
   const quickActions = useMemo(
-    () =>
-      [
-        can('transactions:read') && {
-          key: 'find',
-          title: 'Find a payment',
-          desc: 'Search by payment ID, customer, or merchant.',
-          to: '/transactions',
-          icon: ICONS.transactions,
-        },
-        can('analytics:read') && {
-          key: 'failures',
-          title: 'See why payments fail',
-          desc: 'Spot top error reasons and failure spikes.',
-          to: '/payment-analytics',
-          icon: ICONS.paymentAnalytics,
-        },
-        can('fraud:read') && {
-          key: 'fraud',
-          title: 'Review suspicious payments',
-          desc: 'See flagged payments waiting for a check.',
-          to: '/fraud-detection',
-          icon: ICONS.fraud,
-        },
-        can('reports:read') && {
-          key: 'reports',
-          title: 'Download a report',
-          desc: 'Generate a CSV or PDF summary in three steps.',
-          to: '/reports',
-          icon: ICONS.reports,
-        },
-      ].filter(Boolean),
+    () => [
+      {
+        key: 'find',
+        title: 'Find a payment',
+        desc: 'Look up a payment, customer, or merchant.',
+        to: '/transactions',
+        icon: ICONS.transactions,
+        permitted: can('transactions:read'),
+        lockedReason: 'Only analysts and admins can look up individual payments.',
+      },
+      {
+        key: 'failures',
+        title: 'See why payments fail',
+        desc: 'Spot top error reasons and failure spikes.',
+        to: '/payment-analytics',
+        icon: ICONS.paymentAnalytics,
+        permitted: can('analytics:read'),
+        lockedReason: 'Not available for your account.',
+      },
+      {
+        key: 'fraud',
+        title: 'Review suspicious payments',
+        desc: 'See payments held for a double-check.',
+        to: '/fraud-detection',
+        icon: ICONS.fraud,
+        permitted: can('fraud:read'),
+        lockedReason: 'Only fraud analysts, finance analysts, and admins can check suspicious payments.',
+      },
+      {
+        key: 'reports',
+        title: 'Download a report',
+        desc: 'Get a clean summary file in three steps.',
+        to: '/reports',
+        icon: ICONS.reports,
+        permitted: can('reports:read'),
+        lockedReason: 'Not available for your account.',
+      },
+    ],
     [can],
   )
 
@@ -147,8 +141,10 @@ export default function Overview() {
     if (can('cases:read') && (firstCase || (kpis?.potential_fraud_alerts?.value || 0) > 0)) {
       items.push({
         key: 'cases',
-        label: firstCase ? `Case ${firstCase.case_id} waiting for analyst review` : 'Flagged payments need review',
-        detail: `${formatNumber(kpis?.potential_fraud_alerts?.value || 0)} flagged alerts in this window`,
+        label: firstCase
+          ? `${isDetailed ? firstCase.case_id : formatFriendlyRef(firstCase.case_id)} waiting for review`
+          : 'Flagged payments need review',
+        detail: `${formatNumber(kpis?.potential_fraud_alerts?.value || 0)} payments need a double-check`,
         to: firstCase ? `/investigations?case=${encodeURIComponent(firstCase.case_id)}` : '/investigations',
         cta: 'Review case',
         tone: 'warning',
@@ -157,7 +153,7 @@ export default function Overview() {
       items.push({
         key: 'fraud',
         label: 'Flagged payments to double-check',
-        detail: `${formatNumber(kpis?.potential_fraud_alerts?.value || 0)} payments scored above alert threshold`,
+        detail: `${formatNumber(kpis?.potential_fraud_alerts?.value || 0)} payments held for a check`,
         to: '/fraud-detection',
         cta: 'View alerts',
         tone: 'warning',
@@ -200,52 +196,55 @@ export default function Overview() {
   }, [data, kpis, can])
 
   const topFiveReasons = useMemo(() => (data?.failure_reasons || []).slice(0, 5), [data])
+  const attentionCount = attentionItems.length
+  const isHealthy = Boolean(data) && attentionCount === 0 && (kpis?.success_rate?.value ?? 100) >= 95
 
   return (
     <div className="flex flex-col gap-gutter-lg">
       <PageHeader
-        title="Overview"
+        title="Home"
         helpKey="overview"
-        subtitle="See payment health, top issues, and items needing review at a glance."
+        subtitle="Are payments healthy? Check overall status, top problems, and what to do next."
         actions={
           <>
-            <button
-              type="button"
-              onClick={reload}
-              disabled={loading}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated disabled:opacity-50"
-            >
-              <ICONS.refresh size={16} aria-hidden="true" />
-              <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
-              {data?.refreshed_at && (
-                <span className="text-text-secondary font-normal hidden sm:inline">
-                  ({formatISTTimeOnly(data.refreshed_at)})
-                </span>
-              )}
-            </button>
-            {can('reports:generate') ? (
+            {isDetailed && (
+              <button
+                type="button"
+                onClick={reload}
+                disabled={loading}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated disabled:opacity-50"
+              >
+                <ICONS.refresh size={16} aria-hidden="true" />
+                <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
+                {data?.refreshed_at && (
+                  <span className="text-text-secondary font-normal hidden sm:inline">
+                    ({formatISTTimeOnly(data.refreshed_at)})
+                  </span>
+                )}
+              </button>
+            )}
+            {isDetailed && can('reports:generate') && (
               <ExportButton
                 label="Download report"
-                variant="primary"
                 onExport={handleExportDashboard}
                 disabled={!data}
               />
-            ) : can('transactions:read') ? (
+            )}
+            {can('transactions:read') ? (
               <Link
                 to="/transactions"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95 min-h-[44px]"
               >
                 Find a payment
               </Link>
-            ) : null}
-            {isDetailed && can('reports:generate') && can('transactions:read') && (
+            ) : can('reports:read') ? (
               <Link
-                to="/transactions"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95"
+                to="/reports"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95 min-h-[44px]"
               >
-                View All Transactions
+                Download a report
               </Link>
-            )}
+            ) : null}
           </>
         }
       />
@@ -264,75 +263,94 @@ export default function Overview() {
         />
       ) : (
         <>
+          <div
+            data-testid="home-health-banner"
+            className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-md border text-body-md font-medium ${
+              isHealthy
+                ? 'bg-teal-tint/45 border-primary/40 text-on-teal-tint'
+                : 'bg-warning-tint/60 border-warning/40 text-on-warning-tint'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              {isHealthy ? (
+                <ICONS.check size={20} aria-hidden="true" />
+              ) : (
+                <ICONS.warning size={20} aria-hidden="true" />
+              )}
+              <span>
+                {isHealthy
+                  ? 'Everything looks healthy right now.'
+                  : `${attentionCount} ${attentionCount === 1 ? 'thing needs' : 'things need'} your attention.`}
+              </span>
+            </div>
+            {isSimple && (
+              <button
+                type="button"
+                onClick={reload}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-card border border-border-subtle text-label-sm font-label text-text-primary hover:bg-card-elevated disabled:opacity-50"
+              >
+                <ICONS.refresh size={13} aria-hidden="true" />
+                <span>{loading ? 'Updating…' : 'Refresh'}</span>
+              </button>
+            )}
+          </div>
+
           <PlainSummary
             text={summarizeOverview(data)}
             note="Risk scores are warning signs, not proof of fraud. Only a person can confirm fraud."
           />
 
-          {isSimple && !startHereDismissed && (
-            <section
-              aria-label="Start here guide"
-              data-testid="start-here-card"
-              className="bg-card border border-border-subtle rounded-md p-5 shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="font-label text-label-sm uppercase text-on-teal-tint">New to PayGuard?</span>
-                  <h2 className="font-headline text-headline-md text-text-primary">Start here in 3 quick steps</h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleDismissStartHere}
-                  className="px-2.5 py-1 rounded border border-border-subtle text-label-sm font-label text-text-secondary hover:text-text-primary hover:bg-card-elevated"
-                >
-                  Dismiss
-                </button>
-              </div>
-              <ol className="grid grid-cols-1 md:grid-cols-3 gap-3 text-body-sm">
-                <li className="p-3 rounded bg-card-elevated border border-border-subtle">
-                  <strong className="text-text-primary block">1. Check the numbers below</strong>
-                  <span className="text-text-secondary">Hover or tab any dotted term for a plain explanation.</span>
-                </li>
-                <li className="p-3 rounded bg-card-elevated border border-border-subtle">
-                  <strong className="text-text-primary block">2. Use a shortcut tile</strong>
-                  <span className="text-text-secondary">Jump straight to payments, failures, alerts, or reports.</span>
-                </li>
-                <li className="p-3 rounded bg-card-elevated border border-border-subtle">
-                  <strong className="text-text-primary block">3. Switch views anytime</strong>
-                  <span className="text-text-secondary">Use Simple or Detailed in the top bar for deeper charts.</span>
-                </li>
-              </ol>
-            </section>
-          )}
+          {isSimple && <WelcomeTour inlineOnly />}
 
-          {quickActions.length > 0 && (
-            <section aria-label="Quick actions" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+          <section aria-label="What do you want to do?" className="flex flex-col gap-2.5">
+            <h2 className="font-headline text-headline-md text-text-primary">What do you want to do?</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
               {quickActions.map((qa) => {
                 const Icon = qa.icon
+                if (qa.permitted) {
+                  return (
+                    <Link
+                      key={qa.key}
+                      to={qa.to}
+                      className="group bg-card border border-border-subtle rounded-md p-4 shadow-[0_1px_2px_rgba(36,59,58,0.04)] hover:border-border-active hover:bg-card-elevated transition-colors flex items-start gap-3 min-h-[44px]"
+                    >
+                      <span className="w-9 h-9 rounded bg-teal-tint text-on-teal-tint flex items-center justify-center shrink-0">
+                        <Icon size={18} aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <span className="font-label text-label-md text-text-primary block group-hover:text-on-teal-tint">
+                          {qa.title}
+                        </span>
+                        <span className="text-body-sm text-text-secondary block mt-0.5">{qa.desc}</span>
+                      </div>
+                    </Link>
+                  )
+                }
                 return (
-                  <Link
+                  <button
                     key={qa.key}
-                    to={qa.to}
-                    className="group bg-card border border-border-subtle rounded-md p-4 shadow-[0_1px_2px_rgba(36,59,58,0.04)] hover:border-border-active hover:bg-card-elevated transition-colors flex items-start gap-3"
+                    type="button"
+                    disabled
+                    title={qa.lockedReason}
+                    className="text-left bg-surface border border-border-subtle rounded-md p-4 opacity-70 cursor-not-allowed flex items-start gap-3 min-h-[44px]"
                   >
-                    <span className="w-9 h-9 rounded bg-teal-tint text-on-teal-tint flex items-center justify-center shrink-0">
-                      <Icon size={18} aria-hidden="true" />
+                    <span className="w-9 h-9 rounded bg-card-elevated text-text-secondary flex items-center justify-center shrink-0">
+                      <ICONS.lock size={18} aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
-                      <span className="font-label text-label-md text-text-primary block group-hover:text-on-teal-tint">
-                        {qa.title}
-                      </span>
-                      <span className="text-body-sm text-text-secondary block mt-0.5">{qa.desc}</span>
+                      <span className="font-label text-label-md text-text-secondary block">{qa.title}</span>
+                      <span className="text-label-sm text-text-secondary block mt-0.5">{qa.lockedReason}</span>
                     </div>
-                  </Link>
+                  </button>
                 )
               })}
-            </section>
-          )}
+            </div>
+          </section>
 
-          {/* KPI Section */}
+          {/* KPI Section: 3 numbers in Simple view */}
           {isSimple ? (
-            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md" aria-label="Key numbers">
+            <section className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md" aria-label="Key numbers">
               <KpiCard
                 label="Money processed"
                 value={formatINRCompact(kpis.total_transaction_value.value)}
@@ -342,21 +360,11 @@ export default function Overview() {
               <KpiCard
                 label="Payments that went through"
                 termKey="successRate"
-                value={formatPercent(kpis.success_rate.value, 2)}
+                value={`${Math.round(kpis.success_rate.value || 0)} of 100`}
                 deltaPct={kpis.success_rate.delta_pct}
                 tone="success"
-                subtitle="Pending and on-hold not counted"
+                subtitle={`${formatNumber(kpis.failed_payments.value)} failed · exact ${formatPercent(kpis.success_rate.value, 1)}`}
                 onClick={can('transactions:read') ? () => navigate('/transactions?status=SUCCESS') : undefined}
-              />
-              <KpiCard
-                label="Failed payments"
-                termKey="failureRate"
-                value={formatNumber(kpis.failed_payments.value)}
-                deltaPct={kpis.failed_payments.delta_pct}
-                invertDelta
-                tone="danger"
-                subtitle={`${formatPercent(kpis.failure_rate.value, 1)} of completed payments`}
-                onClick={can('transactions:read') ? () => navigate('/transactions?status=FAILED') : undefined}
               />
               <KpiCard
                 label="Payments to double-check"
@@ -497,7 +505,12 @@ export default function Overview() {
             <ChartCard
               className="lg:col-span-7"
               title="Did payments go through?"
-              subtitle="Daily payments that succeeded vs. failed (IST)"
+              subtitle={
+                isDetailed
+                  ? 'Daily payments that succeeded vs. failed (IST)'
+                  : 'Daily payments that went through vs. failed'
+              }
+              howToRead="The green line shows payments that went through each day; the red line shows failed payments."
               empty={!data.volume_over_time?.length}
               ariaSummary={`Volume series over ${data.volume_over_time?.length || 0} time buckets.`}
             >

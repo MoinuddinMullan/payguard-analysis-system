@@ -29,9 +29,11 @@ export default defineConfig({
       command: '..\\backend\\.venv\\Scripts\\python.exe ..\\backend\\tests\\e2e_server.py',
       url: 'http://127.0.0.1:8000/api/health',
       timeout: 300000,
-      reuseExistingServer: false,
+      reuseExistingServer: true,
       env: {
         ...process.env,
+        FRONTEND_ORIGIN: 'http://127.0.0.1:5173',
+        LOGIN_RATE_LIMIT_ATTEMPTS: '200',
         SEED_PASSWORD_ADMIN: e2ePass,
         SEED_PASSWORD_FRAUD_ANALYST: e2ePass,
         SEED_PASSWORD_FINANCIAL_ANALYST: e2ePass,
@@ -41,10 +43,10 @@ export default defineConfig({
       },
     },
     {
-      command: 'npm run preview -- --port 5173 --host 127.0.0.1',
+      command: 'node node_modules/vite/bin/vite.js preview --port 5173 --host 127.0.0.1',
       url: 'http://127.0.0.1:5173',
       timeout: 60000,
-      reuseExistingServer: false,
+      reuseExistingServer: true,
     },
   ],
 })

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useFilters } from '../context/FilterContext'
 import { useNotificationBadge } from '../context/NotificationContext'
+import { useViewMode } from '../context/ViewModeContext'
 import { DATE_RANGES } from '../utils/constants'
 import { ENUM_LABELS } from '../utils/labels'
 import { ICONS } from '../utils/icons'
@@ -18,16 +19,16 @@ const ANALYTICS_ROUTES = new Set([
 ])
 
 const BREADCRUMB_TITLES = {
-  '/overview': 'Overview',
+  '/overview': 'Home',
   '/transactions': 'Payments',
-  '/payment-analytics': 'Why Payments Fail',
-  '/fraud-detection': 'Suspicious Payments',
-  '/fraud': 'Suspicious Payments',
-  '/investigations': 'Review Cases',
+  '/payment-analytics': 'Why payments fail',
+  '/fraud-detection': 'Suspicious payments',
+  '/fraud': 'Suspicious payments',
+  '/investigations': 'Review cases',
   '/customers': 'Customers',
   '/merchants': 'Merchants',
-  '/ml-lab': 'Fraud Models',
-  '/monitoring': 'Live Feed',
+  '/ml-lab': 'Fraud detection quality',
+  '/monitoring': 'Live demo feed',
   '/reports': 'Reports',
   '/notifications': 'Notifications',
   '/settings': 'Settings',
@@ -37,6 +38,7 @@ export default function Topbar({ onOpenMobile, mobileButtonRef }) {
   const auth = useAuth()
   const filters = useFilters()
   const notif = useNotificationBadge()
+  const { isDetailed } = useViewMode()
   const location = useLocation()
   const navigate = useNavigate()
   const [searchText, setSearchText] = useState('')
@@ -107,8 +109,8 @@ export default function Topbar({ onOpenMobile, mobileButtonRef }) {
               type="search"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Search TXN ID, Customer…"
-              aria-label="Global transaction search"
+              placeholder="Find a payment or customer…"
+              aria-label="Global payment search"
               className="w-full pl-9 pr-3 py-1.5 rounded bg-surface border border-border-subtle text-body-sm text-text-primary placeholder:text-text-secondary focus:border-border-active focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-deep"
             />
           </form>
@@ -134,7 +136,7 @@ export default function Topbar({ onOpenMobile, mobileButtonRef }) {
                 className="absolute right-0 top-11 z-40 bg-card border border-border-subtle rounded-md shadow-lg p-3 flex flex-col gap-2 w-64"
               >
                 <label className="text-label-sm text-text-secondary">
-                  From (IST)
+                  {isDetailed ? 'From (IST)' : 'From date'}
                   <input
                     type="date"
                     value={customFrom}
@@ -144,7 +146,7 @@ export default function Topbar({ onOpenMobile, mobileButtonRef }) {
                   />
                 </label>
                 <label className="text-label-sm text-text-secondary">
-                  To (IST)
+                  {isDetailed ? 'To (IST)' : 'To date'}
                   <input
                     type="date"
                     value={customTo}
@@ -178,7 +180,15 @@ export default function Topbar({ onOpenMobile, mobileButtonRef }) {
             }`}
           >
             <span className={`w-2 h-2 rounded-full ${simRunning ? 'bg-primary animate-pulse' : 'bg-text-muted'}`} />
-            <span>{simRunning ? `SIMULATED · ${simRate}/min` : 'PAUSED'}</span>
+            <span>
+              {isDetailed
+                ? simRunning
+                  ? `SIMULATED · ${simRate}/min`
+                  : 'PAUSED'
+                : simRunning
+                  ? `Demo live · ${simRate}/min`
+                  : 'Demo paused'}
+            </span>
           </Link>
         )}
 

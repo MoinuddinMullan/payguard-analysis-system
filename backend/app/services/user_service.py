@@ -1,4 +1,4 @@
-"""User management, authentication, password changes, and seed accounts (Master Prompt §6.2 & Appendix C)."""
+"""User management, company registration, authentication, password changes, and seed accounts."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
 from app.config import get_settings
-from app.schemas.enums import NotificationCategory, Role
+from app.schemas.auth import normalize_company_name
+from app.schemas.enums import AccountStatus, ConnectionStatus, NotificationCategory, Role, Severity
 from app.security.auth import (
     create_access_token,
     hash_password,
@@ -20,18 +21,19 @@ from app.security.auth import (
     verify_password,
 )
 from app.services.audit_service import log_audit, mask_email
-from app.utils.errors import ConflictError, NotFoundError, UnauthenticatedError, ValidationAppError
+from app.services.notification_service import notify
+from app.utils.errors import ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationAppError
+from app.utils.ids import next_id
 from app.utils.pagination import paginated_response
 from app.utils.serialization import serialize_doc
 from app.utils.timeutils import utc_now
 
 DEFAULT_NOTIFICATION_PREFS: dict[str, bool] = {cat.value: True for cat in NotificationCategory}
 
-SEED_ACCOUNTS: list[tuple[Role, str, str, str]] = [
-    (Role.ADMIN, "Admin User", "admin@example.com", "SEED_PASSWORD_ADMIN"),
-    (Role.FRAUD_ANALYST, "Priya Nair", "priya.nair@example.com", "SEED_PASSWORD_FRAUD_ANALYST"),
-    (Role.FINANCIAL_ANALYST, "Alex Morgan", "alex.morgan@example.com", "SEED_PASSWORD_FINANCIAL_ANALYST"),
-    (Role.VIEWER, "Viewer User", "viewer@example.com", "SEED_PASSWORD_VIEWER"),
+# (Role, full_name, username, email, is_demo, env_attr)
+SEED_ACCOUNTS: list[tuple[Role, str, str, str, bool, str]] = [
+    (Role.ADMIN, "Admin User", "admin", "admin@example.com", False, "SEED_PASSWORD_ADMIN"),
+    (Role.COMPANY, "PayGuard Demo", "PayGuard Demo", "demo@example.com", True, "SEED_PASSWORD_COMPANY"),
 ]
 
 
@@ -39,21 +41,40 @@ def _public_user(doc: dict[str, Any]) -> dict[str, Any]:
     u = serialize_doc(doc)
     assert u is not None
     u.pop("password_hash", None)
+    if not u.get("username"):
+        u["username"] = u.get("company_name") or u.get("email") or u.get("full_name") or ""
+    if "status" not in u:
+        u["status"] = AccountStatus.ACTIVE.value if u.get("is_active", True) else AccountStatus.SUSPENDED.value
+    if "is_demo" not in u:
+        u["is_demo"] = False
     return u
+
+
+def _mask_identifier(value: str) -> str:
+    cleaned = value.strip()
+    if "@" in cleaned:
+        return mask_email(cleaned)
+    if len(cleaned) <= 2:
+        return "***"
+    return f"{cleaned[:2]}***"
 
 
 def authenticate_user(
     db: Database,
     *,
-    email: str,
+    username: str | None = None,
+    email: str | None = None,
     password: str,
     remember_me: bool = False,
     ip: str | None = None,
     user_agent: str | None = None,
     request_id: str | None = None,
 ) -> dict[str, Any]:
-    norm_email = email.strip().lower()
-    doc = db["users"].find_one({"email": norm_email})
+    raw_ident = username if username is not None else (email or "")
+    norm_username = normalize_company_name(raw_ident).lower()
+    norm_email = raw_ident.strip().lower()
+
+    doc = db["users"].find_one({"$or": [{"username_lower": norm_username}, {"email": norm_email}]})
 
     if doc is None:
         verify_dummy_password(password)
@@ -62,28 +83,56 @@ def authenticate_user(
             actor=None,
             action="auth.login_failed",
             entity_type="auth",
-            entity_id=mask_email(norm_email),
+            entity_id=_mask_identifier(raw_ident),
             after_summary={"reason": "invalid_credentials"},
             ip=ip,
             user_agent=user_agent,
             request_id=request_id,
         )
-        raise UnauthenticatedError("Invalid email or password.")
+        raise UnauthenticatedError("Invalid company name or password.")
 
     password_ok = verify_password(password, doc["password_hash"])
-    if not password_ok or not doc.get("is_active", False):
+    if not password_ok:
         log_audit(
             db,
             actor=None,
             action="auth.login_failed",
             entity_type="auth",
-            entity_id=mask_email(norm_email),
+            entity_id=_mask_identifier(raw_ident),
             after_summary={"reason": "invalid_credentials"},
             ip=ip,
             user_agent=user_agent,
             request_id=request_id,
         )
-        raise UnauthenticatedError("Invalid email or password.")
+        raise UnauthenticatedError("Invalid company name or password.")
+
+    if doc.get("status") == AccountStatus.SUSPENDED.value:
+        log_audit(
+            db,
+            actor=None,
+            action="auth.login_blocked_suspended",
+            entity_type="auth",
+            entity_id=doc.get("company_id") or str(doc["_id"]),
+            after_summary={"reason": "account_suspended"},
+            ip=ip,
+            user_agent=user_agent,
+            request_id=request_id,
+        )
+        raise ForbiddenError("This account is paused. Please contact PayGuard.")
+
+    if not doc.get("is_active", False):
+        log_audit(
+            db,
+            actor=None,
+            action="auth.login_failed",
+            entity_type="auth",
+            entity_id=_mask_identifier(raw_ident),
+            after_summary={"reason": "invalid_credentials"},
+            ip=ip,
+            user_agent=user_agent,
+            request_id=request_id,
+        )
+        raise UnauthenticatedError("Invalid company name or password.")
 
     now = utc_now()
     db["users"].update_one({"_id": doc["_id"]}, {"$set": {"last_login_at": now, "updated_at": now}})
@@ -92,7 +141,10 @@ def authenticate_user(
     pub = _public_user(doc)
 
     token, expires_in, _jti, _exp = create_access_token(
-        user_id=pub["id"], role=pub["role"], remember_me=remember_me
+        user_id=pub["id"],
+        role=pub["role"],
+        company_id=pub.get("company_id"),
+        remember_me=remember_me,
     )
 
     log_audit(
@@ -105,6 +157,110 @@ def authenticate_user(
         ip=ip,
         user_agent=user_agent,
         request_id=request_id,
+    )
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in": expires_in,
+        "user": pub,
+    }
+
+
+def register_company(
+    db: Database,
+    *,
+    company_name: str,
+    password: str,
+    ip: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
+) -> dict[str, Any]:
+    cleaned_name = normalize_company_name(company_name)
+    name_lower = cleaned_name.lower()
+
+    if db["users"].find_one({"username_lower": name_lower}, {"_id": 1}):
+        raise ConflictError("That company name is already taken.")
+
+    company_id = next_id(db, "CMP")
+    now = utc_now()
+    user_doc = {
+        "full_name": cleaned_name,
+        "username": cleaned_name,
+        "username_lower": name_lower,
+        "email": None,
+        "company_id": company_id,
+        "company_name": cleaned_name,
+        "password_hash": hash_password(password),
+        "role": Role.COMPANY.value,
+        "status": AccountStatus.ACTIVE.value,
+        "is_demo": False,
+        "is_active": True,
+        "must_change_password": False,
+        "notification_prefs": dict(DEFAULT_NOTIFICATION_PREFS),
+        "last_login_at": now,
+        "created_by": "self:register",
+        "created_at": now,
+        "updated_at": now,
+    }
+
+    try:
+        res = db["users"].insert_one(user_doc)
+    except DuplicateKeyError as exc:
+        raise ConflictError("That company name is already taken.") from exc
+    user_doc["_id"] = res.inserted_id
+
+    db["company_connections"].insert_one(
+        {
+            "company_id": company_id,
+            "gateway": None,
+            "credentials_encrypted": None,
+            "credentials_last4": None,
+            "status": ConnectionStatus.NOT_CONNECTED.value,
+            "last_sync_at": None,
+            "last_error": None,
+            "consecutive_failures": 0,
+            "sync_lock_until": None,
+            "push_key_prefix": None,
+            "push_key_hash": None,
+            "push_key_last4": None,
+            "pii_salt": secrets.token_hex(32),
+            "created_at": now,
+            "updated_at": now,
+        }
+    )
+
+    pub = _public_user(user_doc)
+    token, expires_in, _jti, _exp = create_access_token(
+        user_id=pub["id"],
+        role=pub["role"],
+        company_id=company_id,
+        remember_me=False,
+    )
+
+    log_audit(
+        db,
+        actor=pub,
+        action="company.registered",
+        entity_type="company",
+        entity_id=company_id,
+        after_summary={"company_name": cleaned_name, "role": Role.COMPANY.value},
+        ip=ip,
+        user_agent=user_agent,
+        request_id=request_id,
+    )
+
+    notify(
+        db,
+        category=NotificationCategory.SYSTEM.value,
+        severity=Severity.INFO.value,
+        title=f"New company registered: {cleaned_name}",
+        message=f"{cleaned_name} ({company_id}) created a PayGuard company account.",
+        entity_type="company",
+        entity_id=company_id,
+        deep_link=f"/companies/{company_id}",
+        dedupe_key=f"company_registered:{company_id}",
+        roles=[Role.ADMIN.value],
     )
 
     return {
@@ -159,16 +315,18 @@ def change_password(
             "New password must be at least 8 characters.",
             [{"field": "new_password", "message": "Minimum 8 characters"}],
         )
-    if current_password == new_password:
+    if len(new_password.encode("utf-8")) > 72:
         raise ValidationAppError(
-            "New password must differ from current password.",
-            [{"field": "new_password", "message": "Must not match current password"}],
+            "New password exceeds 72-byte bcrypt limit.",
+            [{"field": "new_password", "message": "Maximum 72 bytes"}],
         )
     doc = db["users"].find_one({"_id": ObjectId(user["id"])})
     if not doc or not verify_password(current_password, doc["password_hash"]):
+        raise UnauthenticatedError("Current password is incorrect.")
+    if current_password == new_password:
         raise ValidationAppError(
-            "Current password is incorrect.",
-            [{"field": "current_password", "message": "Current password is incorrect"}],
+            "New password must differ from your current password.",
+            [{"field": "new_password", "message": "Must differ from current password"}],
         )
 
     now = utc_now()
@@ -188,6 +346,7 @@ def change_password(
         action="auth.password_changed",
         entity_type="user",
         entity_id=user["id"],
+        after_summary={"must_change_password": False},
         ip=ip,
         user_agent=user_agent,
         request_id=request_id,
@@ -201,7 +360,8 @@ def list_users(db: Database, *, page: int = 1, page_size: int = 25) -> dict[str,
     total = db["users"].count_documents({})
     skip = (page - 1) * page_size
     docs = db["users"].find({}).sort("created_at", ASCENDING).skip(skip).limit(page_size)
-    return paginated_response([_public_user(d) for d in docs], page, page_size, total)
+    items = [_public_user(d) for d in docs]
+    return paginated_response(items, page, page_size, total)
 
 
 def create_user(
@@ -218,12 +378,22 @@ def create_user(
     user_agent: str | None = None,
     request_id: str | None = None,
 ) -> dict[str, Any]:
+    norm_email = email.strip().lower()
+    if db["users"].find_one({"$or": [{"email": norm_email}, {"username_lower": norm_email}]}):
+        raise ConflictError("A user with this email already exists.")
     now = utc_now()
+    company_id = next_id(db, "CMP") if role == Role.COMPANY else None
     doc = {
         "full_name": full_name.strip(),
-        "email": email.strip().lower(),
+        "username": full_name.strip() if role == Role.COMPANY else norm_email,
+        "username_lower": (full_name.strip() if role == Role.COMPANY else norm_email).lower(),
+        "email": norm_email,
+        "company_id": company_id,
+        "company_name": full_name.strip() if role == Role.COMPANY else None,
         "password_hash": hash_password(temporary_password),
         "role": role.value,
+        "status": AccountStatus.ACTIVE.value if is_active else AccountStatus.SUSPENDED.value,
+        "is_demo": False,
         "is_active": is_active,
         "must_change_password": must_change_password,
         "notification_prefs": dict(DEFAULT_NOTIFICATION_PREFS),
@@ -232,20 +402,36 @@ def create_user(
         "created_at": now,
         "updated_at": now,
     }
-    try:
-        res = db["users"].insert_one(doc)
-    except DuplicateKeyError as exc:
-        raise ConflictError("A user with this email already exists.") from exc
+    res = db["users"].insert_one(doc)
     doc["_id"] = res.inserted_id
+    if company_id:
+        db["company_connections"].insert_one(
+            {
+                "company_id": company_id,
+                "gateway": None,
+                "credentials_encrypted": None,
+                "credentials_last4": None,
+                "status": ConnectionStatus.NOT_CONNECTED.value,
+                "last_sync_at": None,
+                "last_error": None,
+                "consecutive_failures": 0,
+                "sync_lock_until": None,
+                "push_key_prefix": None,
+                "push_key_hash": None,
+                "push_key_last4": None,
+                "pii_salt": secrets.token_hex(32),
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
     pub = _public_user(doc)
-
     log_audit(
         db,
         actor=actor,
         action="user.created",
         entity_type="user",
         entity_id=pub["id"],
-        after_summary={"email": pub["email"], "role": pub["role"], "is_active": pub["is_active"]},
+        after_summary={"role": role.value, "is_active": is_active},
         ip=ip,
         user_agent=user_agent,
         request_id=request_id,
@@ -272,7 +458,6 @@ def update_user(
     if not target:
         raise NotFoundError("User not found.")
 
-    # Last-admin protection (§6.3): an admin cannot deactivate or demote themselves if they are the last active admin
     new_role = updates.get("role")
     if isinstance(new_role, Role):
         new_role = new_role.value
@@ -310,6 +495,7 @@ def update_user(
         before["is_active"] = target["is_active"]
         after["is_active"] = new_active
         set_doc["is_active"] = new_active
+        set_doc["status"] = AccountStatus.ACTIVE.value if new_active else AccountStatus.SUSPENDED.value
 
     if updates.get("temporary_password") is not None:
         set_doc["password_hash"] = hash_password(updates["temporary_password"])
@@ -351,15 +537,40 @@ def update_user(
 
 
 def seed_default_users(db: Database) -> list[dict[str, str]]:
-    """Idempotently seed the 4 Appendix C accounts; returns newly generated credentials for one-time console display."""
+    """Idempotently seed the 2 multi-tenant accounts (admin + PayGuard Demo company)."""
     settings = get_settings()
     created_credentials: list[dict[str, str]] = []
     now = utc_now()
 
-    for role, full_name, email, env_attr in SEED_ACCOUNTS:
-        existing = db["users"].find_one({"email": email})
+    for role, full_name, username, email, is_demo, env_attr in SEED_ACCOUNTS:
+        existing = db["users"].find_one(
+            {"$or": [{"username_lower": username.lower()}, {"email": email}]}
+        )
         if existing:
+            if is_demo and existing.get("company_id"):
+                cid = existing["company_id"]
+                if not db["company_connections"].find_one({"company_id": cid}, {"_id": 1}):
+                    db["company_connections"].insert_one(
+                        {
+                            "company_id": cid,
+                            "gateway": None,
+                            "credentials_encrypted": None,
+                            "credentials_last4": None,
+                            "status": ConnectionStatus.NOT_CONNECTED.value,
+                            "last_sync_at": None,
+                            "last_error": None,
+                            "consecutive_failures": 0,
+                            "sync_lock_until": None,
+                            "push_key_prefix": None,
+                            "push_key_hash": None,
+                            "push_key_last4": None,
+                            "pii_salt": secrets.token_hex(32),
+                            "created_at": now,
+                            "updated_at": now,
+                        }
+                    )
             continue
+
         configured_pw = (getattr(settings, env_attr, "") or "").strip()
         if configured_pw:
             if len(configured_pw) < 8:
@@ -370,11 +581,18 @@ def seed_default_users(db: Database) -> list[dict[str, str]]:
             pw = f"Pg!{secrets.token_urlsafe(10)}"
             source = "generated"
 
+        company_id = next_id(db, "CMP") if role == Role.COMPANY else None
         doc = {
             "full_name": full_name,
+            "username": username,
+            "username_lower": username.lower(),
             "email": email,
+            "company_id": company_id,
+            "company_name": full_name if role == Role.COMPANY else None,
             "password_hash": hash_password(pw),
             "role": role.value,
+            "status": AccountStatus.ACTIVE.value,
+            "is_demo": is_demo,
             "is_active": True,
             "must_change_password": False,
             "notification_prefs": dict(DEFAULT_NOTIFICATION_PREFS),
@@ -384,6 +602,35 @@ def seed_default_users(db: Database) -> list[dict[str, str]]:
             "updated_at": now,
         }
         db["users"].insert_one(doc)
-        created_credentials.append({"role": role.value, "email": email, "password": pw, "source": source})
+        if company_id:
+            db["company_connections"].insert_one(
+                {
+                    "company_id": company_id,
+                    "gateway": None,
+                    "credentials_encrypted": None,
+                    "credentials_last4": None,
+                    "status": ConnectionStatus.NOT_CONNECTED.value,
+                    "last_sync_at": None,
+                    "last_error": None,
+                    "consecutive_failures": 0,
+                    "sync_lock_until": None,
+                    "push_key_prefix": None,
+                    "push_key_hash": None,
+                    "push_key_last4": None,
+                    "pii_salt": secrets.token_hex(32),
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+        created_credentials.append(
+            {
+                "role": role.value,
+                "username": username,
+                "email": email,
+                "company_id": company_id or "",
+                "password": pw,
+                "source": source,
+            }
+        )
 
     return created_credentials

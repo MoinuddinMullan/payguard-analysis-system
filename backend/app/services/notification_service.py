@@ -31,9 +31,10 @@ def notify(
     dedupe_key: str,
     roles: list[str] | None = None,
     user_ids: list[str] | None = None,
+    company_id: str | None = None,
 ) -> int:
     """Create idempotent per-recipient notifications respecting notification_prefs."""
-    query: dict[str, Any] = {"is_active": True}
+    query: dict[str, Any] = {"is_active": True, "status": {"$ne": "suspended"}}
     if user_ids:
         from bson import ObjectId
 
@@ -46,10 +47,14 @@ def notify(
         if not oids:
             return 0
         query["_id"] = {"$in": oids}
+    elif company_id and roles:
+        query["$or"] = [{"company_id": company_id}, {"role": {"$in": roles}}]
+    elif company_id:
+        query["company_id"] = company_id
     elif roles:
         query["role"] = {"$in": roles}
 
-    recipients = list(db["users"].find(query, {"_id": 1, "notification_prefs": 1}))
+    recipients = list(db["users"].find(query, {"_id": 1, "notification_prefs": 1, "company_id": 1}))
     now = utc_now()
     created = 0
     for user in recipients:
@@ -65,6 +70,7 @@ def notify(
             continue
         ntf_id = next_id(db, "NTF")
         doc = {
+            "company_id": company_id if company_id is not None else user.get("company_id"),
             "notification_id": ntf_id,
             "recipient_user_id": uid,
             "category": category,
@@ -129,7 +135,7 @@ def evaluate_failure_spike(db: Database) -> dict[str, Any]:
         entity_id="failures",
         deep_link="/payment-analytics",
         dedupe_key=dedupe,
-        roles=[Role.ADMIN.value, Role.FRAUD_ANALYST.value, Role.FINANCIAL_ANALYST.value],
+        roles=[Role.ADMIN.value],
     )
     return {"triggered": True, "failure_rate": round(rate, 2), "notifications_created": created}
 

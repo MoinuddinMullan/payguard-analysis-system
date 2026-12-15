@@ -1,4 +1,4 @@
-import { formatINRCompact, formatNumber, formatPercent } from './format'
+import { formatINRCompact, formatNumber } from './format'
 import { friendlyReason } from './labels'
 
 export function summarizeOverview(data) {
@@ -9,8 +9,9 @@ export function summarizeOverview(data) {
     return 'No payments found in this period. Try choosing a longer time range.'
   }
   const topReason = data?.failure_reasons?.[0]?.reason
-  const reasonNote = topReason ? ` Top issue: ${friendlyReason(topReason).toLowerCase()}.` : ''
-  return `${formatNumber(total)} payments seen, ${formatPercent(rate, 1)} went through, and ${formatNumber(alerts || 0)} need a double-check.${reasonNote}`
+  const reasonNote = topReason ? ` Top problem: ${friendlyReason(topReason).toLowerCase()}.` : ''
+  const outOf100 = Math.round(Number(rate) || 0)
+  return `Last period: ${outOf100} of every 100 finished payments went through. ${formatNumber(alerts || 0)} need a double-check.${reasonNote}`
 }
 
 export function summarizePayments(data) {
@@ -28,7 +29,8 @@ export function summarizeFailures(data) {
   if (!data || !failed) {
     return 'No failed payments recorded in this period.'
   }
-  return `${formatNumber(failed)} payments failed (${formatPercent(rate, 1)}), mostly from ${friendlyReason(top).toLowerCase()}.`
+  const outOf100 = Math.round(Number(rate) || 0)
+  return `${formatNumber(failed)} payments failed (${outOf100} out of 100 finished), mostly from ${friendlyReason(top).toLowerCase()}.`
 }
 
 export function summarizeFraud(data) {
@@ -36,16 +38,16 @@ export function summarizeFraud(data) {
   const high = data?.kpis?.high_risk_transactions?.value
   const pending = data?.kpis?.pending_investigations?.value
   if (!data) {
-    return 'Check alerts below to see which payments look unusual.'
+    return 'Check the list below to see which payments need a look.'
   }
-  return `${formatNumber(flagged || 0)} payments flagged to double-check (${formatNumber(high || 0)} high risk); ${formatNumber(pending || 0)} cases waiting for a decision.`
+  return `${formatNumber(flagged || 0)} payments need a double-check (${formatNumber(high || 0)} review soon or now); ${formatNumber(pending || 0)} cases are waiting.`
 }
 
 export function summarizeInvestigations(openCount) {
   if (!openCount) {
-    return 'No cases are currently waiting for an analyst decision.'
+    return 'No cases are waiting for a review right now.'
   }
-  return `${formatNumber(openCount)} flagged cases are waiting for human review. Open any row to record a decision.`
+  return `${formatNumber(openCount)} cases are waiting for a team decision. Pick one from the list to begin.`
 }
 
 export function summarizeCustomers(data) {
@@ -54,7 +56,7 @@ export function summarizeCustomers(data) {
   if (!data || !active) {
     return 'No customer activity found for the selected time window.'
   }
-  return `${formatNumber(active)} anonymized customers made payments; ${formatNumber(unusual || 0)} showed unusual activity worth checking.`
+  return `${formatNumber(active)} customers made payments; ${formatNumber(unusual || 0)} showed unusual behaviour worth checking.`
 }
 
 export function summarizeMerchants(data) {
@@ -64,23 +66,24 @@ export function summarizeMerchants(data) {
   if (!data || !active) {
     return 'No active merchant activity found in this time range.'
   }
-  return `${formatNumber(active)} merchants processed payments (${formatPercent(rate, 1)} went through); ${formatNumber(elevated || 0)} are failing more than usual.`
+  const outOf100 = Math.round(Number(rate) || 0)
+  return `${formatNumber(active)} merchants took payments (${outOf100} of 100 went through); ${formatNumber(elevated || 0)} are failing more than usual.`
 }
 
 export function summarizeModels(activeMetric) {
   if (!activeMetric) {
-    return 'No trained fraud models are active yet. Start a training run below.'
+    return 'No fraud detection checks have been run yet. Open Full details to train one.'
   }
   const recallOutOf100 = Math.round((Number(activeMetric.recall) || 0) * 100)
   const precOutOf100 = Math.round((Number(activeMetric.precision) || 0) * 100)
-  const qualityTag = recallOutOf100 < 40 || precOutOf100 < 30 ? 'Modest on demo data: ' : ''
-  return `${qualityTag}Active model (${activeMetric.model_name}) caught ${recallOutOf100} of every 100 demo fraud cases; ${precOutOf100} in 100 alerts were right.`
+  const qualityNote = recallOutOf100 < 40 || precOutOf100 < 30 ? ' Modest results on demo data.' : ''
+  return `It catches ${recallOutOf100} of every 100 fraud cases, and ${precOutOf100} of every 100 alerts are right.${qualityNote} Based on demo data.`
 }
 
 export function summarizeMonitoring(running, openAlerts) {
   return running
-    ? `Simulated payment stream is running with ${formatNumber(openAlerts || 0)} open alerts to review.`
-    : 'Simulated payment stream is paused. Resume anytime to test live risk checks.'
+    ? `Demo payment feed is running with ${formatNumber(openAlerts || 0)} alerts waiting for review.`
+    : 'Demo payment feed is paused. Press Start anytime to watch sample payments arrive.'
 }
 
 export function summarizeReports(report) {

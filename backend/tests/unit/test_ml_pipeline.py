@@ -25,12 +25,14 @@ from app.services.user_service import seed_default_users
 
 
 def _seed_ml_rows(db: Any, size: int = 8000) -> pd.DataFrame:
+    demo_cid = (db["users"].find_one({"is_demo": True}) or {}).get("company_id", "CMP-0001")
     df = generate_demo_transactions(size=size, days=30, seed=42, end_date="2026-12-09")
     records = df.to_dict("records")
     for rec in records:
         rec["transaction_time"] = rec["transaction_time"].to_pydatetime()
         rec["created_at"] = rec["created_at"].to_pydatetime()
         rec["updated_at"] = rec["updated_at"].to_pydatetime()
+        rec["company_id"] = demo_cid
         rec["latest_prediction"] = None
     db["transactions"].insert_many(records)
     return df

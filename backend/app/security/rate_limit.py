@@ -50,15 +50,26 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def check_login_rate_limit(request: Request, email: str) -> None:
+def check_login_rate_limit(request: Request, identifier: str) -> None:
     settings = get_settings()
     ip = client_ip(request)
-    norm_email = email.strip().lower()
-    key = f"login:{ip}:{norm_email}"
+    norm_id = identifier.strip().lower()
+    key = f"login:{ip}:{norm_id}"
     rate_limiter.check_and_record(
         key,
         max_attempts=settings.LOGIN_RATE_LIMIT_ATTEMPTS,
         window_seconds=settings.LOGIN_RATE_LIMIT_WINDOW_MINUTES * 60,
+    )
+
+
+def check_register_rate_limit(request: Request) -> None:
+    settings = get_settings()
+    ip = client_ip(request)
+    key = f"register:{ip}"
+    rate_limiter.check_and_record(
+        key,
+        max_attempts=settings.REGISTER_RATE_LIMIT_ATTEMPTS,
+        window_seconds=settings.REGISTER_RATE_LIMIT_WINDOW_MINUTES * 60,
     )
 
 

@@ -89,3 +89,77 @@ export function formatRelative(value) {
   if (days < 30) return `${days}d ago`
   return formatIST(value)
 }
+
+function getISTDayKey(date) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date)
+}
+
+export function formatFriendlyDate(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+}
+
+export function formatFriendlyTimeOnly(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  })
+    .format(date)
+    .toLowerCase()
+}
+
+export function formatFriendlyTime(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  const now = new Date()
+  const todayKey = getISTDayKey(now)
+  const yestKey = getISTDayKey(new Date(now.getTime() - 86400000))
+  const targetKey = getISTDayKey(date)
+  const timeStr = formatFriendlyTimeOnly(date)
+  if (targetKey === todayKey) return `Today, ${timeStr}`
+  if (targetKey === yestKey) return `Yesterday, ${timeStr}`
+  const dateStr = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+  }).format(date)
+  return `${dateStr}, ${timeStr}`
+}
+
+export function formatFriendlyRef(rawId, prefixOverride) {
+  if (!rawId) return '—'
+  const str = String(rawId).trim()
+  const upper = str.toUpperCase()
+  const suffix = str.includes('-') ? str.split('-').slice(1).join('-') : str
+  if (prefixOverride) return `${prefixOverride} #${suffix}`
+  if (upper.startsWith('TXN-')) return `Payment #${suffix}`
+  if (upper.startsWith('CASE-')) return `Case #${suffix}`
+  if (upper.startsWith('CUST-')) return `Customer #${suffix}`
+  if (upper.startsWith('MRC-')) return `Merchant #${suffix}`
+  if (upper.startsWith('ALT-')) return `Alert #${suffix}`
+  if (upper.startsWith('DEV-')) return `Device #${suffix.split('-')[0]}`
+  if (upper.startsWith('EXP-')) return `Run #${suffix}`
+  if (upper.startsWith('MDL-')) return `Model #${suffix}`
+  if (upper.startsWith('RPT-')) return `Report #${suffix}`
+  if (upper.startsWith('NTF-')) return `Notice #${suffix}`
+  if (upper.startsWith('IMP-')) return `Upload #${suffix}`
+  return str
+}

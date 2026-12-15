@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import ConfirmDialog from '../components/ConfirmDialog'
+import CopyRef from '../components/CopyRef'
 import DataTable from '../components/DataTable'
 import DetailDrawer from '../components/DetailDrawer'
 import ErrorState from '../components/ErrorState'
@@ -33,9 +34,9 @@ import {
   uploadTransactionsCsv,
 } from '../services/transactionService'
 import { DATA_SOURCES, DATE_RANGES, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, TRANSACTION_STATUSES } from '../utils/constants'
-import { formatINR, formatNumber } from '../utils/format'
+import { formatFriendlyRef, formatINR, formatNumber } from '../utils/format'
 import { ICONS } from '../utils/icons'
-import { friendlyReason, friendlyStatus, getEnumLabel } from '../utils/labels'
+import { friendlyAnomalyBand, friendlyReason, friendlyStatus, getEnumLabel, RISK_LABELS } from '../utils/labels'
 import { getRiskBandLabels } from '../utils/risk'
 import { summarizePayments } from '../utils/summaries'
 
@@ -52,13 +53,11 @@ const ALL_COLUMNS = [
 ]
 const DEFAULT_COLS = ALL_COLUMNS.map((c) => c.key)
 const SIMPLE_COLS = [
-  'transaction_id',
   'transaction_time',
-  'merchant_name',
   'transaction_amount',
+  'merchant_name',
   'transaction_status',
   'risk_score',
-  'actions',
 ]
 
 function loadSavedColumns() {
@@ -82,11 +81,12 @@ export default function TransactionExplorer() {
   const { can } = usePermissions()
   const { isSimple, isDetailed } = useViewMode()
 
+  const searchInputRef = useRef(null)
   const [searchInput, setSearchInput] = useState(searchParams.get('search') || '')
   const debouncedSearch = useDebounce(searchInput, 300)
 
   const page = Number(searchParams.get('page') || 1)
-  const pageSize = Number(searchParams.get('page_size') || 25)
+  const pageSize = Number(searchParams.get('page_size') || (isSimple ? 10 : 25))
   const sort = searchParams.get('sort') || 'transaction_time:desc'
   const statusParam = searchParams.get('status') || ''
   const methodParam = searchParams.get('payment_method') || ''
@@ -254,12 +254,12 @@ export default function TransactionExplorer() {
   const tableColumns = [
     {
       key: 'transaction_id',
-      label: 'Payment ID',
-      render: (r) => <span className="font-mono text-mono-sm font-medium text-text-primary">{r.transaction_id}</span>,
+      label: isDetailed ? 'Payment ID' : 'Reference',
+      render: (r) => <CopyRef id={r.transaction_id} />,
     },
     {
       key: 'transaction_time',
-      label: 'Time (IST)',
+      label: isDetailed ? 'Time (IST)' : 'When',
       sortable: true,
       sortKey: 'transaction_time',
       render: (r) => <IstTime value={r.transaction_time} />,
@@ -267,7 +267,7 @@ export default function TransactionExplorer() {
     {
       key: 'customer_id',
       label: 'Customer',
-      render: (r) => <span className="font-mono text-mono-sm text-text-secondary">{r.customer_id}</span>,
+      render: (r) => <CopyRef id={r.customer_id} />,
     },
     {
       key: 'merchant_name',
@@ -328,7 +328,6 @@ export default function TransactionExplorer() {
 
   const statusChips = isSimple
     ? [
-        { key: '', label: 'All', val: counts.total, cls: 'text-text-primary' },
         { key: 'SUCCESS', label: 'Went through', val: counts.SUCCESS, cls: 'text-on-teal-tint' },
         { key: 'FAILED', label: 'Failed', val: counts.FAILED, cls: 'text-on-danger-tint' },
         { key: 'FLAGGED', label: 'On hold for review', val: counts.FLAGGED, cls: 'text-on-warning-tint' },
@@ -349,24 +348,33 @@ export default function TransactionExplorer() {
       <PageHeader
         title="Payments"
         helpKey="payments"
-        subtitle="Look up any payment, check its timeline, and see its risk indicator."
+        subtitle="Where is that payment? Search, filter, or click any row for its story."
         actions={
-          <>
-            {can('transactions:import') && (
+          isSimple ? (
+            <button
+              type="button"
+              onClick={() => searchInputRef.current?.focus()}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95 min-h-[44px]"
+            >
+              <ICONS.search size={16} aria-hidden="true" />
+              <span>Search</span>
+            </button>
+          ) : (
+            <>
               <button
                 type="button"
+                disabled={!can('transactions:import')}
+                title={!can('transactions:import') ? 'Only admins can upload CSV files' : undefined}
                 onClick={() => {
                   setUploadBatch(null)
                   setUploadFile(null)
                   setUploadOpen(true)
                 }}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <ICONS.upload size={16} aria-hidden="true" />
                 <span>Upload CSV</span>
               </button>
-            )}
-            {isDetailed && (
               <div className="relative">
                 <button
                   type="button"
@@ -392,22 +400,22 @@ export default function TransactionExplorer() {
                   </div>
                 )}
               </div>
-            )}
-            {can('transactions:export') && (
-              <ExportButton
-                label={`Download CSV (${formatNumber(data?.total ?? 0)})`}
-                variant="primary"
-                disabled={!data?.total}
-                onExport={() => {
-                  if ((data?.total || 0) > 100000) {
-                    setExportConfirmOpen(true)
-                    return Promise.resolve()
-                  }
-                  return doExport()
-                }}
-              />
-            )}
-          </>
+              {can('transactions:export') && (
+                <ExportButton
+                  label={`Download CSV (${formatNumber(data?.total ?? 0)})`}
+                  variant="primary"
+                  disabled={!data?.total}
+                  onExport={() => {
+                    if ((data?.total || 0) > 100000) {
+                      setExportConfirmOpen(true)
+                      return Promise.resolve()
+                    }
+                    return doExport()
+                  }}
+                />
+              )}
+            </>
+          )
         }
       />
 
@@ -420,7 +428,7 @@ export default function TransactionExplorer() {
 
       {/* Status Summary Strip */}
       <section
-        className={`grid grid-cols-2 ${isSimple ? 'lg:grid-cols-4' : 'sm:grid-cols-3 lg:grid-cols-5'} gap-gutter-md`}
+        className={`grid grid-cols-1 ${isSimple ? 'sm:grid-cols-3' : 'sm:grid-cols-3 lg:grid-cols-5'} gap-gutter-md`}
         aria-label="Status counts"
       >
         {statusChips.map((chip) => {
@@ -429,7 +437,9 @@ export default function TransactionExplorer() {
             <button
               key={chip.label}
               type="button"
-              onClick={() => updateParam('status', chip.key)}
+              data-testid="status-chip"
+              title={isSimple ? 'Click to filter; click again to clear' : undefined}
+              onClick={() => updateParam('status', isSimple && active ? '' : chip.key)}
               className={`text-left bg-card border rounded-md p-4 shadow-[0_1px_2px_rgba(36,59,58,0.04)] transition-colors ${
                 active ? 'border-primary-deep bg-teal-tint/25' : 'border-border-subtle hover:border-border-active'
               }`}
@@ -484,6 +494,7 @@ export default function TransactionExplorer() {
         }
       >
         <input
+          ref={searchInputRef}
           type="search"
           aria-label="Search payment ID, customer, or merchant"
           placeholder="Search ID, customer, merchant…"
@@ -516,14 +527,16 @@ export default function TransactionExplorer() {
             </option>
           ))}
         </select>
-        <input
-          type="number"
-          aria-label="Minimum amount"
-          placeholder="Min amount (₹)"
-          value={minAmount}
-          onChange={(e) => updateParam('min_amount', e.target.value)}
-          className="px-3 py-2 rounded bg-surface border border-border-subtle text-body-sm text-text-primary placeholder:text-text-secondary"
-        />
+        {showAdvancedFilters && (
+          <input
+            type="number"
+            aria-label="Minimum amount"
+            placeholder="Min amount (₹)"
+            value={minAmount}
+            onChange={(e) => updateParam('min_amount', e.target.value)}
+            className="px-3 py-2 rounded bg-surface border border-border-subtle text-body-sm text-text-primary placeholder:text-text-secondary"
+          />
+        )}
         {showAdvancedFilters && (
           <>
             <select
@@ -535,7 +548,7 @@ export default function TransactionExplorer() {
               <option value="">All merchants</option>
               {(filtersCtx?.meta?.merchants || []).map((m) => (
                 <option key={m.merchant_id} value={m.merchant_id}>
-                  {m.merchant_name} ({m.merchant_id})
+                  {isDetailed ? `${m.merchant_name} (${m.merchant_id})` : m.merchant_name}
                 </option>
               ))}
             </select>
@@ -561,7 +574,7 @@ export default function TransactionExplorer() {
               <option value="">All risk levels</option>
               {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL', 'UNSCORED'].map((lvl) => (
                 <option key={lvl} value={lvl}>
-                  {riskLabels[lvl]}
+                  {isDetailed ? riskLabels[lvl] : RISK_LABELS[lvl] || 'Not checked yet'}
                 </option>
               ))}
             </select>
@@ -610,12 +623,45 @@ export default function TransactionExplorer() {
               onPageSizeChange={(sz) => updateParam('page_size', sz)}
             />
           )}
+          {isSimple && (can('transactions:export') || can('transactions:import')) && (
+            <MoreDetails label="Download & upload options" count={2}>
+              <div className="flex flex-wrap items-center gap-3">
+                {can('transactions:export') && (
+                  <ExportButton
+                    label={`Download CSV (${formatNumber(data?.total ?? 0)})`}
+                    disabled={!data?.total}
+                    onExport={() => {
+                      if ((data?.total || 0) > 100000) {
+                        setExportConfirmOpen(true)
+                        return Promise.resolve()
+                      }
+                      return doExport()
+                    }}
+                  />
+                )}
+                {can('transactions:import') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUploadBatch(null)
+                      setUploadFile(null)
+                      setUploadOpen(true)
+                    }}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated"
+                  >
+                    <ICONS.upload size={16} aria-hidden="true" />
+                    <span>Upload CSV</span>
+                  </button>
+                )}
+              </div>
+            </MoreDetails>
+          )}
         </>
       )}
 
       {can('fraud:read') && (
         <NextStep
-          text="Want to see which payments scored above the review threshold?"
+          text="Want to see which payments need a double-check?"
           actionLabel="Open Suspicious Payments"
           to="/fraud-detection"
         />
@@ -624,19 +670,20 @@ export default function TransactionExplorer() {
       {/* Payment Detail Drawer */}
       <DetailDrawer
         open={Boolean(selectedTxnId)}
-        title={selectedTxnId || 'Payment'}
+        title={isDetailed ? selectedTxnId || 'Payment' : formatFriendlyRef(selectedTxnId) || 'Payment'}
         subtitle={txn ? `${txn.merchant_name || ''} · ${getEnumLabel('DATA_SOURCES', txn.data_source)}` : undefined}
         onClose={() => updateParam('txn', '', false)}
         footer={
-          txn && can('cases:write') ? (
+          txn ? (
             <button
               type="button"
-              disabled={openingCase}
+              disabled={!can('cases:write') || openingCase}
+              title={!can('cases:write') ? 'Only fraud analysts or admins can open a review case' : undefined}
               onClick={handleOpenInvestigation}
-              className="w-full py-2.5 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95 disabled:opacity-50"
+              className="w-full py-2.5 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {detailData?.case?.case_id
-                ? `Open ${detailData.case.case_id}`
+                ? `Open ${isDetailed ? detailData.case.case_id : formatFriendlyRef(detailData.case.case_id)}`
                 : openingCase
                   ? 'Opening case…'
                   : 'Open review case'}
@@ -695,8 +742,10 @@ export default function TransactionExplorer() {
                     />
                     {txn.latest_prediction.anomaly_score !== null && txn.latest_prediction.anomaly_score !== undefined && (
                       <span className="text-label-sm text-on-purple-tint tabular-nums">
-                        <Term termKey="anomalyScore" label="Unusualness score" />:{' '}
-                        {Number(txn.latest_prediction.anomaly_score).toFixed(3)}
+                        <Term termKey="anomalyScore" label="Unusual behaviour" />:{' '}
+                        {isDetailed
+                          ? Number(txn.latest_prediction.anomaly_score).toFixed(3)
+                          : friendlyAnomalyBand(txn.latest_prediction.anomaly_score)}
                       </span>
                     )}
                   </div>

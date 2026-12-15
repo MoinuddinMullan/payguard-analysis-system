@@ -11,9 +11,11 @@ import {
   YAxis,
 } from 'recharts'
 import ChartCard from '../components/ChartCard'
+import CopyRef from '../components/CopyRef'
 import DataTable from '../components/DataTable'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
+import IstTime from '../components/IstTime'
 import Money from '../components/Money'
 import MoreDetails from '../components/MoreDetails'
 import NextStep from '../components/NextStep'
@@ -27,11 +29,11 @@ import { usePermissions } from '../hooks/usePermissions'
 import { usePolling } from '../hooks/usePolling'
 import { monitoringService } from '../services/monitoringService'
 import { CHART_COLORS } from '../utils/chartColors'
-import { formatISTTimeOnly, formatNumber } from '../utils/format'
+import { formatFriendlyTimeOnly, formatISTTimeOnly, formatNumber } from '../utils/format'
 import { ICONS } from '../utils/icons'
 import { summarizeMonitoring } from '../utils/summaries'
 
-const SIMPLE_STREAM_COLS = ['transaction_id', 'amount', 'merchant_name', 'status', 'risk', 'time']
+const SIMPLE_STREAM_COLS = ['transaction_id', 'amount', 'merchant_name', 'status', 'time']
 
 export default function LiveMonitoring() {
   const { can } = usePermissions()
@@ -171,13 +173,13 @@ export default function LiveMonitoring() {
   const columns = [
     {
       key: 'transaction_id',
-      label: 'Payment ID',
+      label: isDetailed ? 'Payment ID' : 'Reference',
       render: (r) => (
         <Link
           to={`/transactions?search=${encodeURIComponent(r.transaction_id)}`}
-          className="font-mono text-mono-sm text-on-teal-tint hover:underline tabular-nums"
+          className="text-on-teal-tint hover:underline tabular-nums"
         >
-          {r.transaction_id}
+          <CopyRef id={r.transaction_id} showCopy={false} />
         </Link>
       ),
     },
@@ -191,7 +193,7 @@ export default function LiveMonitoring() {
       render: (r) => (
         <div className="flex items-center gap-1.5">
           <RiskBadge level={r.latest_prediction?.risk_level} score={r.latest_prediction?.risk_score} />
-          {r.latest_prediction?.anomaly_score !== null && r.latest_prediction?.anomaly_score !== undefined && (
+          {isDetailed && r.latest_prediction?.anomaly_score !== null && r.latest_prediction?.anomaly_score !== undefined && (
             <span className="font-mono text-mono-sm text-text-secondary">
               A:{Number(r.latest_prediction.anomaly_score).toFixed(2)}
             </span>
@@ -201,8 +203,8 @@ export default function LiveMonitoring() {
     },
     {
       key: 'time',
-      label: 'Time (IST)',
-      render: (r) => <span className="font-mono text-mono-sm text-text-secondary">{formatISTTimeOnly(r.transaction_time)}</span>,
+      label: isDetailed ? 'Time (IST)' : 'When',
+      render: (r) => <IstTime value={r.transaction_time} timeOnly className="text-text-secondary" />,
     },
   ]
 
@@ -211,28 +213,29 @@ export default function LiveMonitoring() {
   return (
     <div className="flex flex-col gap-gutter-lg">
       <PageHeader
-        title="Live Feed"
+        title="Live demo feed"
         helpKey="monitoring"
-        subtitle="Watch simulated payments arrive and get scored by the risk model in real time."
+        subtitle="Watch demo payments arrive and get checked in real time."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {canControl && (
-              <button
-                type="button"
-                disabled={controlBusy}
-                onClick={handleToggle}
-                className="px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95 disabled:opacity-50"
-              >
-                {isRunning ? 'Pause feed' : 'Resume feed'}
-              </button>
-            )}
             <button
               type="button"
-              onClick={() => setStreamRows([])}
-              className="px-3.5 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated"
+              disabled={!canControl || controlBusy}
+              title={!canControl ? 'Only fraud analysts or admins can start or pause the demo feed' : undefined}
+              onClick={handleToggle}
+              className="px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              Clear view
+              {isRunning ? 'Pause' : 'Start'}
             </button>
+            {isDetailed && (
+              <button
+                type="button"
+                onClick={() => setStreamRows([])}
+                className="px-3.5 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated"
+              >
+                Clear view
+              </button>
+            )}
           </div>
         }
       />
@@ -240,10 +243,12 @@ export default function LiveMonitoring() {
       <div className="flex items-start gap-2.5 px-4 py-2.5 rounded-md bg-teal-tint/60 border border-border-subtle text-body-sm text-text-primary">
         <ICONS.activity size={18} className="text-on-teal-tint shrink-0 mt-0.5" aria-hidden="true" />
         <p>
-          <strong>Simulated Stream:</strong> Payments here are generated on demand by the PayGuard simulator (
-          <code className="font-mono text-mono-sm">data_source=&quot;simulator&quot;</code>). Not connected to any real bank or gateway.
+          <strong>{isDetailed ? 'Simulated Stream:' : 'Demo payments (simulated):'}</strong>{' '}
+          {isDetailed
+            ? 'Payments here are generated on demand by the PayGuard simulator (data_source="simulator"). Not connected to any real bank or gateway.'
+            : 'Sample payments created for practice. Not connected to any real bank or payment service.'}
           {simState.cap_reached && (
-            <span className="text-on-danger-tint font-semibold ml-1">Simulator paused — safety limit reached.</span>
+            <span className="text-on-danger-tint font-semibold ml-1">Demo feed paused — safety limit reached.</span>
           )}
         </p>
       </div>
@@ -252,7 +257,13 @@ export default function LiveMonitoring() {
 
       <PlainSummary
         text={summarizeMonitoring(isRunning, streamMeta.open_alerts)}
-        note={`Last check: ${streamMeta.server_time ? formatISTTimeOnly(streamMeta.server_time) : '—'} · Rate: ${isRunning ? formatNumber(simState.effective_rate_per_min) : '0'}/min`}
+        note={`Last check: ${
+          streamMeta.server_time
+            ? isDetailed
+              ? formatISTTimeOnly(streamMeta.server_time)
+              : formatFriendlyTimeOnly(streamMeta.server_time)
+            : '—'
+        } · Rate: ${isRunning ? formatNumber(simState.effective_rate_per_min) : '0'}/min`}
       />
 
       <section className="flex flex-col gap-3">
@@ -271,15 +282,15 @@ export default function LiveMonitoring() {
           emptyTitle={isRunning ? 'Waiting for next simulated payment…' : 'Feed is paused'}
           emptyMessage={
             isRunning
-              ? 'New simulated payments arrive automatically every few seconds.'
+              ? 'New demo payments arrive automatically every few seconds.'
               : canControl
-                ? 'Click Resume feed above to start generating simulated payments.'
+                ? 'Click Start above to watch sample payments arrive.'
                 : 'Feed is currently paused by an administrator or analyst.'
           }
         />
       </section>
 
-      <MoreDetails count={isDetailed ? 4 : 4} label="Show more details">
+      <MoreDetails count={isDetailed ? 4 : 4} label="More options" collapseLabel="Show fewer options">
         <div className="bg-card border border-border-subtle rounded-md p-4 flex flex-wrap items-center gap-3 text-body-sm">
           {canControl && (
             <label className="inline-flex items-center gap-2">

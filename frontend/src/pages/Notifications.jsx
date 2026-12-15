@@ -26,21 +26,20 @@ const CATEGORY_LABELS = {
 }
 
 const SIMPLE_TABS = [
-  { id: 'ALL', label: 'All' },
-  { id: 'CRITICAL_FRAUD', label: 'Fraud' },
-  { id: 'FAILURE_SPIKE', label: 'Failures' },
-  { id: 'ML_MODEL', label: 'Models' },
-  { id: 'MORE', label: 'More' },
+  { id: 'NEEDS_ACTION', label: 'Needs action' },
+  { id: 'UPDATES', label: 'Updates' },
+  { id: 'ALL', label: 'Everything' },
 ]
 
-const MORE_CATEGORIES = new Set(['INVESTIGATION', 'DATA_IMPORT', 'MONITORING', 'SYSTEM'])
+const NEEDS_ACTION_CATS = new Set(['CRITICAL_FRAUD', 'FAILURE_SPIKE', 'INVESTIGATION'])
+const UPDATES_CATS = new Set(['ML_MODEL', 'DATA_IMPORT', 'MONITORING', 'SYSTEM'])
 
 export default function Notifications() {
   const { refresh: refreshGlobalCount } = useNotifications()
   const { addToast } = useToast()
   const { isSimple } = useViewMode()
 
-  const [category, setCategory] = useState('ALL')
+  const [category, setCategory] = useState(isSimple ? 'NEEDS_ACTION' : 'ALL')
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [page, setPage] = useState(1)
   const [data, setData] = useState({ items: [], total: 0, total_pages: 1, unread_count: 0, counts_by_category: {} })
@@ -53,13 +52,14 @@ export default function Notifications() {
       setLoading(true)
       setError(null)
       try {
-        const apiCategory = category === 'ALL' || category === 'MORE' ? undefined : category
+        const isGroupedTab = category === 'ALL' || category === 'NEEDS_ACTION' || category === 'UPDATES'
+        const apiCategory = isGroupedTab ? undefined : category
         const res = await notificationService.listNotifications(
           {
             category: apiCategory,
             unread_only: unreadOnly,
             page,
-            page_size: category === 'MORE' ? 50 : 20,
+            page_size: isGroupedTab && category !== 'ALL' ? 50 : 20,
           },
           signal,
         )
@@ -92,7 +92,8 @@ export default function Notifications() {
   async function handleMarkAllRead() {
     setBusy(true)
     try {
-      const apiCat = category === 'ALL' || category === 'MORE' ? null : category
+      const isGroupedTab = category === 'ALL' || category === 'NEEDS_ACTION' || category === 'UPDATES'
+      const apiCat = isGroupedTab ? null : category
       await notificationService.markAllNotificationsRead(apiCat)
       addToast('Notifications marked as read', 'success')
       await Promise.all([loadNotifications(), refreshGlobalCount()])
@@ -104,11 +105,14 @@ export default function Notifications() {
   }
 
   const counts = data.counts_by_category || {}
-  const moreCount = ['INVESTIGATION', 'DATA_IMPORT', 'MONITORING', 'SYSTEM'].reduce((sum, c) => sum + (counts[c] || 0), 0)
+  const needsActionCount = ['CRITICAL_FRAUD', 'FAILURE_SPIKE', 'INVESTIGATION'].reduce((s, c) => s + (counts[c] || 0), 0)
+  const updatesCount = ['ML_MODEL', 'DATA_IMPORT', 'MONITORING', 'SYSTEM'].reduce((s, c) => s + (counts[c] || 0), 0)
 
   const displayedItems = useMemo(() => {
-    if (category !== 'MORE') return data.items || []
-    return (data.items || []).filter((it) => MORE_CATEGORIES.has(it.category))
+    const items = data.items || []
+    if (category === 'NEEDS_ACTION') return items.filter((it) => NEEDS_ACTION_CATS.has(it.category))
+    if (category === 'UPDATES') return items.filter((it) => UPDATES_CATS.has(it.category))
+    return items
   }, [data.items, category])
 
   const tabsToRender = isSimple
@@ -148,9 +152,11 @@ export default function Notifications() {
             const badgeCount =
               tab.id === 'ALL'
                 ? data.unread_count
-                : tab.id === 'MORE'
-                  ? moreCount
-                  : counts[tab.id]
+                : tab.id === 'NEEDS_ACTION'
+                  ? needsActionCount
+                  : tab.id === 'UPDATES'
+                    ? updatesCount
+                    : counts[tab.id]
             return (
               <button
                 key={tab.id}

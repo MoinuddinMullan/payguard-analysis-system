@@ -78,11 +78,18 @@ def ensure_case_for_alert(
     now = utc_now()
     sla_hours = int(sla_cfg.get(prio, 24))
     case_id = next_id(db, "CASE")
+    company_id = alert_doc.get("company_id")
+    eff_assignee = assigned_analyst_id
+    if eff_assignee is None and company_id:
+        owner = db["users"].find_one({"company_id": company_id, "role": "company"}, {"_id": 1})
+        if owner:
+            eff_assignee = str(owner["_id"])
     case_doc = {
+        "company_id": company_id,
         "case_id": case_id,
         "alert_id": alert_doc["alert_id"],
         "transaction_id": alert_doc["transaction_id"],
-        "assigned_analyst_id": assigned_analyst_id,
+        "assigned_analyst_id": eff_assignee,
         "priority": prio,
         "status": CaseStatus.OPEN.value,
         "disposition": None,
@@ -106,13 +113,14 @@ def ensure_case_for_alert(
 
     db["fraud_alerts"].update_one(
         {"alert_id": alert_doc["alert_id"]},
-        {"$set": {"case_id": case_id, "assigned_to": assigned_analyst_id, "updated_at": now}},
+        {"$set": {"case_id": case_id, "assigned_to": eff_assignee, "updated_at": now}},
     )
     log_audit(
         db,
         actor=actor,
         action="case.created",
         entity_type="investigation_case",
+        company_id=company_id,
         entity_id=case_id,
         after_summary={"alert_id": alert_doc["alert_id"], "transaction_id": alert_doc["transaction_id"], "priority": prio},
     )
@@ -342,7 +350,7 @@ def get_case_detail(db: Database, case_id: str) -> dict[str, Any]:
     txn_detail = get_transaction_detail(db, case["transaction_id"]) if txn else None
     analysts = [
         {"id": str(u["_id"]), "full_name": u["full_name"], "role": u["role"]}
-        for u in db["users"].find({"is_active": True, "role": {"$in": ["admin", "fraud_analyst"]}}, {"full_name": 1, "role": 1})
+        for u in db["users"].find({"is_active": True, "role": "admin"}, {"full_name": 1, "role": 1})
     ]
 
     case_out = serialize_doc(case)

@@ -40,7 +40,7 @@ import { formatINRCompact, formatNumber, formatPercent } from '../utils/format'
 import { friendlyReason } from '../utils/labels'
 import { summarizeMerchants } from '../utils/summaries'
 
-const SIMPLE_MERCHANT_COLS = ['merchant_name', 'merchant_category', 'volume', 'success_rate', 'fraud_alert_rate']
+const SIMPLE_MERCHANT_COLS = ['merchant_name', 'merchant_category', 'volume', 'success_rate']
 
 export default function MerchantAnalytics() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -55,7 +55,7 @@ export default function MerchantAnalytics() {
   const elevatedOnly = searchParams.get('elevated_only') === 'true'
   const sort = searchParams.get('sort') || 'volume:desc'
   const page = Number(searchParams.get('page') || 1)
-  const pageSize = Number(searchParams.get('page_size') || 25)
+  const pageSize = Number(searchParams.get('page_size') || (isSimple ? 10 : 25))
   const selectedMerchantId = searchParams.get('merchant') || ''
 
   const [detail, setDetail] = useState(null)
@@ -219,7 +219,7 @@ export default function MerchantAnalytics() {
         <input
           type="search"
           aria-label="Search merchant"
-          placeholder="Search merchant name or ID…"
+          placeholder="Search merchant name…"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           className="px-3 py-2 rounded bg-surface border border-border-subtle text-body-sm"
@@ -249,24 +249,24 @@ export default function MerchantAnalytics() {
         <>
           <PlainSummary
             text={summarizeMerchants(data)}
-            note="Share double-checked = flagged payments divided by scored payments (not confirmed fraud)."
+            note="Payments double-checked are flagged for review — not confirmed fraud."
           />
 
           <section
-            className={`grid grid-cols-1 sm:grid-cols-2 ${isSimple ? 'lg:grid-cols-3' : 'lg:grid-cols-5'} gap-gutter-md`}
+            className={`grid grid-cols-1 ${isSimple ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-5'} gap-gutter-md`}
             aria-label="Merchant summary numbers"
           >
-            <KpiCard label="Merchants" value={formatNumber(kpis.total_merchants)} />
             <KpiCard label="Active" value={formatNumber(kpis.active_merchants)} tone="success" />
             <KpiCard
               label="Went-through rate"
               termKey="successRate"
-              value={formatPercent(kpis.pooled_success_rate, 2)}
-              subtitle="Across active merchants"
+              value={`${Math.round(kpis.pooled_success_rate || 0)} of 100`}
+              subtitle={`Exact ${formatPercent(kpis.pooled_success_rate, 1)} across active merchants`}
               tone="success"
             />
             {isDetailed && (
               <>
+                <KpiCard label="Merchants" value={formatNumber(kpis.total_merchants)} />
                 <KpiCard label="Merchant Value" value={formatINRCompact(kpis.merchant_value)} />
                 <KpiCard
                   label="Failing more than usual"
@@ -285,6 +285,7 @@ export default function MerchantAnalytics() {
               className="lg:col-span-7"
               title="How top merchants compare"
               subtitle="Share of payments that went through vs. failed (top merchants in window)"
+              howToRead="Tall green bars mean high reliability; red bars show failed payments."
               empty={!comparisonChartData.length}
             >
               <div className="h-56 w-full">
@@ -366,9 +367,11 @@ export default function MerchantAnalytics() {
           <section className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-headline text-headline-md text-text-primary">Merchant Directory</h2>
-              <span className="text-body-sm text-text-secondary">
-                <Term termKey="fraudAlertRate" label="Share double-checked" /> = flagged / scored payments (not confirmed fraud)
-              </span>
+              {isDetailed && (
+                <span className="text-body-sm text-text-secondary">
+                  <Term termKey="fraudAlertRate" label="Share double-checked" /> = flagged / scored payments (not confirmed fraud)
+                </span>
+              )}
             </div>
             <DataTable
               columns={columns}

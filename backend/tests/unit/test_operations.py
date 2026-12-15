@@ -20,7 +20,7 @@ def _login_roles(client: TestClient, db: Any) -> dict[str, str]:
     creds = seed_default_users(db)
     tokens: dict[str, str] = {}
     for c in creds:
-        r = client.post("/api/auth/login", json={"email": c["email"], "password": c["password"]})
+        r = client.post("/api/auth/login", json={"username": c["username"], "password": c["password"]})
         assert r.status_code == 200
         tokens[c["role"]] = r.json()["access_token"]
     return tokens
@@ -29,10 +29,10 @@ def _login_roles(client: TestClient, db: Any) -> dict[str, str]:
 def test_simulator_stream_pause_resume_and_cap(client: TestClient, in_memory_db: Any, monkeypatch: Any) -> None:
     tokens = _login_roles(client, in_memory_db)
     admin_hdr = {"Authorization": f"Bearer {tokens['admin']}"}
-    fin_hdr = {"Authorization": f"Bearer {tokens['financial_analyst']}"}
+    comp_hdr = {"Authorization": f"Bearer {tokens['company']}"}
 
-    # Financial analyst cannot pause/resume (403)
-    assert client.post("/api/monitoring/pause", headers=fin_hdr).status_code == 403
+    # Company cannot pause/resume simulator (403)
+    assert client.post("/api/monitoring/pause", headers=comp_hdr).status_code == 403
     assert client.post("/api/monitoring/resume", headers=admin_hdr).status_code == 200
 
     # Generate 2 simulated ticks and resolve pending -> monotonic seq, no duplicate IDs
@@ -61,7 +61,7 @@ def test_notifications_dedupe_ownership_and_pdf_report_export(client: TestClient
     try:
         tokens = _login_roles(client, in_memory_db)
         admin_hdr = {"Authorization": f"Bearer {tokens['admin']}"}
-        viewer_hdr = {"Authorization": f"Bearer {tokens['viewer']}"}
+        comp_hdr = {"Authorization": f"Bearer {tokens['company']}"}
 
         # Dedupe check
         c1 = notify(
@@ -94,8 +94,8 @@ def test_notifications_dedupe_ownership_and_pdf_report_export(client: TestClient
         inbox = client.get("/api/notifications", headers=admin_hdr).json()
         nid = inbox["items"][0]["notification_id"]
 
-        # Ownership check: viewer cannot mark admin's notification read (404)
-        assert client.patch(f"/api/notifications/{nid}/read", headers=viewer_hdr).status_code == 404
+        # Ownership check: company user cannot mark admin's notification read (404)
+        assert client.patch(f"/api/notifications/{nid}/read", headers=comp_hdr).status_code == 404
         assert client.patch(f"/api/notifications/{nid}/read", headers=admin_hdr).status_code == 200
         assert client.post("/api/notifications/read-all", headers=admin_hdr).status_code == 200
 

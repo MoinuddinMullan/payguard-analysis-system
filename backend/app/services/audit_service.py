@@ -13,7 +13,7 @@ from app.utils.serialization import serialize_doc
 from app.utils.timeutils import utc_now
 
 FORBIDDEN_AUDIT_KEY_RE = re.compile(
-    r"(password|token|secret|authorization|api_key|password_hash|hash|mongodb_uri|cvv|pin|otp|card_number)",
+    r"(password|token|secret|authorization|api_key|push_key|credentials_encrypted|key_secret|key_id|pii_salt|password_hash|hash|mongodb_uri|cvv|pin|otp|card_number)",
     re.IGNORECASE,
 )
 
@@ -48,6 +48,7 @@ def log_audit(
     action: str,
     entity_type: str,
     entity_id: str | None = None,
+    company_id: str | None = None,
     before_summary: dict[str, Any] | None = None,
     after_summary: dict[str, Any] | None = None,
     ip: str | None = None,
@@ -57,12 +58,16 @@ def log_audit(
     actor_user_id = None
     actor_name = "System"
     actor_role = "system"
+    eff_company_id = company_id
     if actor:
         actor_user_id = actor.get("id")
         actor_name = actor.get("full_name", "System")
         actor_role = str(actor.get("role", "system"))
+        if eff_company_id is None:
+            eff_company_id = actor.get("company_id")
 
     doc = {
+        "company_id": eff_company_id,
         "actor_user_id": actor_user_id,
         "actor_name": actor_name,
         "actor_role": actor_role,
@@ -87,6 +92,7 @@ def list_audit_logs(
     db: Database,
     *,
     actor_user_id_filter: str | None = None,
+    company_id_filter: str | None = None,
     action: str | None = None,
     entity_type: str | None = None,
     page: int = 1,
@@ -95,6 +101,8 @@ def list_audit_logs(
     query: dict[str, Any] = {}
     if actor_user_id_filter:
         query["actor_user_id"] = actor_user_id_filter
+    if company_id_filter:
+        query["company_id"] = company_id_filter
     if action:
         query["action"] = action
     if entity_type:

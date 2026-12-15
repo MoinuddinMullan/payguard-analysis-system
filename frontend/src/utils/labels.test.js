@@ -56,10 +56,10 @@ describe('Summary templates (null-safe and non-causal)', () => {
     expect(summarizeOverview(null)).toContain('No payments found')
     expect(summarizePayments(null)).toContain('No matching payments')
     expect(summarizeFailures(null)).toContain('No failed payments')
-    expect(summarizeFraud(null)).toContain('Check alerts')
+    expect(summarizeFraud(null)).toContain('Check the list')
     expect(summarizeCustomers(null)).toContain('No customer activity')
     expect(summarizeMerchants(null)).toContain('No active merchant activity')
-    expect(summarizeModels(null)).toContain('No trained fraud models')
+    expect(summarizeModels(null)).toContain('No fraud detection checks')
     expect(summarizeReports(null)).toContain('Pick a report')
   })
 
@@ -72,13 +72,12 @@ describe('Summary templates (null-safe and non-causal)', () => {
       },
       failure_reasons: [{ reason: 'INSUFFICIENT_FUNDS' }],
     })
-    expect(ov).toContain('8,720')
-    expect(ov).toContain('94.7%')
+    expect(ov).toContain('95 of every 100')
     expect(ov).toContain('153')
     expect(ov.toLowerCase()).not.toContain('caused by')
 
     const mSummary = summarizeModels({ model_name: 'XGBoost', recall: 0.42, precision: 0.25 })
     expect(mSummary).toContain('42 of every 100')
-    expect(mSummary).toContain('25 in 100')
+    expect(mSummary).toContain('25 of every 100')
   })
 })

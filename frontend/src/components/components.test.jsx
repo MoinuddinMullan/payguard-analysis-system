@@ -28,19 +28,31 @@ describe('formatDelta', () => {
 })
 
 describe('StatusBadge and RiskBadge', () => {
-  it('renders plain non-color-only labels with technical titles', () => {
+  it('renders plain non-color-only labels in Simple and Detailed modes', () => {
     render(
-      <div>
-        <StatusBadge status="SUCCESS" />
-        <StatusBadge status="FLAGGED" />
-        <RiskBadge level="CRITICAL" score={94} />
-        <RiskBadge level={null} score={null} />
-      </div>,
+      <MemoryRouter initialEntries={['/overview']}>
+        <ViewModeProvider>
+          <StatusBadge status="SUCCESS" />
+          <StatusBadge status="FLAGGED" />
+          <RiskBadge level="CRITICAL" score={94} />
+          <RiskBadge level={null} score={null} />
+        </ViewModeProvider>
+      </MemoryRouter>,
     )
     expect(screen.getByText('Went through')).toBeTruthy()
     expect(screen.getByText('On hold for review')).toBeTruthy()
-    expect(screen.getByText('94 · Review now')).toBeTruthy()
+    expect(screen.getByText('Review now')).toBeTruthy()
     expect(screen.getByText('—')).toBeTruthy()
+
+    cleanup()
+    render(
+      <MemoryRouter initialEntries={['/overview?view=detailed']}>
+        <ViewModeProvider>
+          <RiskBadge level="CRITICAL" score={94} />
+        </ViewModeProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('94 · Review now')).toBeTruthy()
   })
 })
 
@@ -56,7 +68,7 @@ describe('ViewMode and MoreDetails', () => {
       </MemoryRouter>,
     )
     expect(screen.queryByText('Extra analytical chart')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /Show more details/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Show more/i }))
     expect(screen.getByText('Extra analytical chart')).toBeTruthy()
 
     cleanup()
@@ -79,7 +91,7 @@ describe('Term glossary tooltip', () => {
     render(<Term termKey="successRate" />)
     const trigger = screen.getByText('Payments that went through')
     fireEvent.focus(trigger)
-    expect(screen.getByRole('tooltip').textContent).toContain('Successful divided by')
+    expect(screen.getByRole('tooltip').textContent).toContain('We count payments that finished')
   })
 })
 

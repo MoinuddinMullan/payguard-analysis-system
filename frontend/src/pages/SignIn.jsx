@@ -50,9 +50,9 @@ export default function SignIn() {
       } else if (err?.status === 401) {
         setError('Email or password is incorrect.')
       } else if (err?.code === 'NETWORK_ERROR') {
-        setError('Unable to reach PayGuard API. Check that the backend server is running.')
+        setError('Could not reach PayGuard. Check that the server is running.')
       } else {
-        setError(`Authentication failed — ${err?.message || 'Unable to sign in.'}`)
+        setError('Could not sign you in right now. Please try again.')
       }
     } finally {
       setBusy(false)

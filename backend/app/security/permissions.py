@@ -1,4 +1,4 @@
-"""Single source of truth for RBAC permissions (Master Prompt Appendix B)."""
+"""Single source of truth for RBAC permissions (Multi-Company §5)."""
 
 from __future__ import annotations
 
@@ -11,78 +11,39 @@ from app.schemas.enums import Role
 from app.security.auth import get_current_user
 from app.utils.errors import ForbiddenError
 
+_SHARED_TENANT_PERMISSIONS: set[str] = {
+    "analytics:read",
+    "transactions:read",
+    "transactions:export",
+    "transactions:import",
+    "customers:read",
+    "fraud:read",
+    "fraud:predict",
+    "cases:read",
+    "cases:write",
+    "cases:disposition",
+    "reports:read",
+    "reports:generate",
+    "monitoring:read",
+    "settings:read",
+    "profile:write",
+    "audit:read_own",
+    "notifications:own",
+    "connection:manage",
+}
+
 ROLE_PERMISSIONS: dict[Role, set[str]] = {
     Role.ADMIN: {
-        "transactions:read",
-        "transactions:export",
-        "transactions:import",
-        "analytics:read",
-        "customers:read",
-        "fraud:read",
-        "fraud:predict",
-        "cases:read",
-        "cases:write",
-        "cases:disposition",
+        *_SHARED_TENANT_PERMISSIONS,
+        "companies:manage",
         "models:read",
         "models:train",
         "models:deploy",
-        "monitoring:read",
         "monitoring:control",
-        "reports:read",
-        "reports:generate",
-        "settings:read",
         "settings:write",
-        "profile:write",
-        "users:manage",
         "audit:read_all",
-        "audit:read_own",
-        "notifications:own",
     },
-    Role.FRAUD_ANALYST: {
-        "transactions:read",
-        "transactions:export",
-        "analytics:read",
-        "customers:read",
-        "fraud:read",
-        "fraud:predict",
-        "cases:read",
-        "cases:write",
-        "cases:disposition",
-        "models:read",
-        "models:train",
-        "monitoring:read",
-        "monitoring:control",
-        "reports:read",
-        "reports:generate",
-        "settings:read",
-        "profile:write",
-        "audit:read_own",
-        "notifications:own",
-    },
-    Role.FINANCIAL_ANALYST: {
-        "transactions:read",
-        "transactions:export",
-        "analytics:read",
-        "customers:read",
-        "fraud:read",
-        "cases:read",
-        "models:read",
-        "monitoring:read",
-        "reports:read",
-        "reports:generate",
-        "settings:read",
-        "profile:write",
-        "audit:read_own",
-        "notifications:own",
-    },
-    Role.VIEWER: {
-        "analytics:read",
-        "reports:read",
-        "settings:read",
-        "profile:write",
-        "audit:read_own",
-        "notifications:own",
-    },
+    Role.COMPANY: set(_SHARED_TENANT_PERMISSIONS),
 }
 
 

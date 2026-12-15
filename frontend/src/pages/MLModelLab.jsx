@@ -28,7 +28,7 @@ import { usePermissions } from '../hooks/usePermissions'
 import { usePolling } from '../hooks/usePolling'
 import { modelService } from '../services/modelService'
 import { CHART_COLORS } from '../utils/chartColors'
-import { formatIST, formatNumber, formatPercent } from '../utils/format'
+import { formatIST, formatNumber } from '../utils/format'
 import { ICONS } from '../utils/icons'
 import { summarizeModels } from '../utils/summaries'
 
@@ -39,7 +39,7 @@ const f4 = (v) => (v !== null && v !== undefined && Number.isFinite(Number(v)) ?
 export default function MLModelLab() {
   const { can } = usePermissions()
   const { addToast } = useToast()
-  const { isSimple, isDetailed } = useViewMode()
+  const { isDetailed } = useViewMode()
 
   const [overview, setOverview] = useState(null)
   const [datasets, setDatasets] = useState([])
@@ -227,30 +227,31 @@ export default function MLModelLab() {
   return (
     <div className="flex flex-col gap-gutter-lg">
       <PageHeader
-        title="Fraud Models"
+        title="Fraud detection quality"
         helpKey="models"
-        subtitle="Check how well fraud models perform on demo data or run a new training check."
+        subtitle="Check how well fraud detection performed on demo payments."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <ExportButton
-              label="Download results"
-              disabled={(overview?.metrics?.length || 0) === 0}
-              onExport={async () => {
-                await modelService.downloadComparisonCsv({ family: familyTab })
-                addToast('Model comparison CSV downloaded', 'success')
-              }}
-            />
-            {canDeploy && (
+          isDetailed ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <ExportButton
+                label="Download results"
+                disabled={(overview?.metrics?.length || 0) === 0}
+                onExport={async () => {
+                  await modelService.downloadComparisonCsv({ family: familyTab })
+                  addToast('Model comparison CSV downloaded', 'success')
+                }}
+              />
               <button
                 type="button"
-                disabled={!canDeploySelected}
+                disabled={!canDeploy || !canDeploySelected}
+                title={!canDeploy ? 'Only admins can activate a check' : undefined}
                 onClick={() => setDeployModalOpen(true)}
                 className="px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 Deploy Selected Model
               </button>
-            )}
-          </div>
+            </div>
+          ) : null
         }
       />
 
@@ -272,8 +273,16 @@ export default function MLModelLab() {
       ) : (
         <>
           <PlainSummary
-            text={`${supervisedMetrics.length} fraud classifiers and ${overview?.anomaly?.length || 0} unusual-behaviour detectors evaluated on synthetic demo data.`}
-            note="Synthetic demo dataset benchmark — measured on held-out test payments only. Anomaly detectors are separate and not fraud probabilities."
+            text={
+              isDetailed
+                ? `${supervisedMetrics.length} fraud classifiers and ${overview?.anomaly?.length || 0} unusual-behaviour detectors evaluated on synthetic demo data.`
+                : `${supervisedMetrics.length} detection checks tested on demo payments.`
+            }
+            note={
+              isDetailed
+                ? 'Synthetic demo dataset benchmark — measured on held-out test payments only. Anomaly detectors are separate and not fraud probabilities.'
+                : 'Tested on newer demo payments than it learned from. Unusual-behaviour checks are separate and not fraud chances.'
+            }
           />
 
           {/* Active Model Card */}
@@ -283,25 +292,27 @@ export default function MLModelLab() {
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="font-label text-label-sm uppercase text-on-teal-tint">Active model</span>
+                <span className="font-label text-label-sm uppercase text-on-teal-tint">Active check</span>
                 <h2 className="font-headline text-headline-md text-text-primary">
                   {activeSupervisedMetric
                     ? `${activeSupervisedMetric.model_name} v${activeSupervisedMetric.model_version}`
-                    : 'No active model deployed yet'}
+                    : 'No active check deployed yet'}
                 </h2>
                 <p className="text-body-sm text-text-secondary mt-1">{summarizeModels(activeSupervisedMetric)}</p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!canTrain || trainBusy || isRunning || datasets.length === 0}
-                  title={!canTrain ? 'Requires Fraud Analyst or Admin role' : undefined}
-                  onClick={handleStartTraining}
-                  className="py-2 px-4 rounded bg-primary-deep text-on-primary-deep font-label text-label-md font-semibold hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  {trainBusy || isRunning ? 'Training…' : 'Train Models (Defaults)'}
-                </button>
-              </div>
+              {isDetailed && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!canTrain || trainBusy || isRunning || datasets.length === 0}
+                    title={!canTrain ? 'Only fraud analysts or admins can train checks' : undefined}
+                    onClick={handleStartTraining}
+                    className="py-2 px-4 rounded bg-primary-deep text-on-primary-deep font-label text-label-md font-semibold hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    {trainBusy || isRunning ? 'Training…' : 'Train Models (Defaults)'}
+                  </button>
+                </div>
+              )}
             </div>
 
             {activeExperiment && (
@@ -332,73 +343,7 @@ export default function MLModelLab() {
             )}
           </section>
 
-          {/* Simple View: 3 plain scores table */}
-          {isSimple && (
-            <section className="bg-card border border-border-subtle rounded-md shadow-[0_1px_2px_rgba(36,59,58,0.04)] overflow-hidden flex flex-col">
-              <div className="px-gutter-lg py-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-headline text-headline-md text-text-primary">How Models Compare (Test Split)</h2>
-                  <p className="text-body-sm text-text-secondary">
-                    Tested on synthetic demo payments the models did not train on.
-                  </p>
-                </div>
-              </div>
-              {supervisedMetrics.length === 0 ? (
-                <EmptyState
-                  compact
-                  title="No trained models yet"
-                  message="Run Train Models above to score and compare models on demo data."
-                />
-              ) : (
-                <div tabIndex={0} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-deep">
-                  <table className="w-full text-left border-collapse">
-                    <thead className="bg-card-elevated border-b border-border-subtle">
-                      <tr>
-                        <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">Model</th>
-                        <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">
-                          <Term termKey="recall" label="Fraud caught" />
-                        </th>
-                        <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">
-                          <Term termKey="precision" label="Alerts that are right" />
-                        </th>
-                        <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">
-                          <Term termKey="prAuc" label="Fraud-finding quality" />
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border-subtle text-body-sm tabular-nums">
-                      {supervisedMetrics.map((m) => {
-                        const isActive = m.model_id && m.model_id === overview?.active_supervised_model_id
-                        return (
-                          <tr
-                            key={`${m.experiment_id}-${m.model_id || m.model_name}`}
-                            onClick={() => m.model_id && setSelectedModelId(m.model_id)}
-                            className={`cursor-pointer hover:bg-card-elevated ${
-                              m.model_id && m.model_id === selectedModelId ? 'bg-teal-tint/40' : ''
-                            }`}
-                          >
-                            <td className="px-4 py-3 font-medium text-text-primary">
-                              {m.model_name}{' '}
-                              {isActive && (
-                                <span className="ml-1.5 px-2 py-0.5 rounded-sm bg-teal-tint text-on-teal-tint font-label text-label-sm">
-                                  ACTIVE
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3">{formatPercent((m.recall || 0) * 100, 1)}</td>
-                            <td className="px-4 py-3">{formatPercent((m.precision || 0) * 100, 1)}</td>
-                            <td className="px-4 py-3 font-semibold text-on-teal-tint">{f3(m.pr_auc)}</td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          )}
-
-          <MoreDetails label="Customize & technical details" collapseLabel="Hide technical details" count={5}>
+          <MoreDetails label="Show more" collapseLabel="Show less" count={5}>
             <section className="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-headline text-headline-md text-text-primary">Experiment & Training Controls</h2>
@@ -612,11 +557,11 @@ export default function MLModelLab() {
                           <thead className="bg-card-elevated border-b border-border-subtle">
                             <tr>
                               <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">Model</th>
-                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">Precision</th>
-                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">Recall</th>
-                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">F1</th>
-                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">ROC-AUC</th>
-                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">PR-AUC</th>
+                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">How often alerts are right (Precision)</th>
+                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">Fraud caught (Recall)</th>
+                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">Overall balance (F1)</th>
+                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">Ranking quality (ROC-AUC)</th>
+                              <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">Fraud-finding quality (PR-AUC)</th>
                               <th className="px-4 py-3 font-label text-label-md text-text-secondary uppercase">Time</th>
                             </tr>
                           </thead>
@@ -650,6 +595,7 @@ export default function MLModelLab() {
                   <div className={`${isDetailed ? 'xl:col-span-5' : 'xl:col-span-12'} flex flex-col gap-gutter-md`}>
                     <div className="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-4">
                       <div>
+                        <span className="font-label text-label-sm uppercase text-on-purple-tint">For data experts</span>
                         <h2 className="font-headline text-headline-md text-text-primary">
                           {selectedMetricDoc ? `${selectedMetricDoc.model_name} v${selectedMetricDoc.model_version}` : 'Select a Model'}
                         </h2>

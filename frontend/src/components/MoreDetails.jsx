@@ -4,8 +4,8 @@ import { ICONS } from '../utils/icons'
 
 export default function MoreDetails({
   count,
-  label = 'Show more details',
-  collapseLabel = 'Hide extra details',
+  label = 'Show more',
+  collapseLabel = 'Show less',
   children,
 }) {
   const { isDetailed } = useViewMode()

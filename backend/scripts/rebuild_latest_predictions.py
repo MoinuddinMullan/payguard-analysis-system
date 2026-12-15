@@ -11,19 +11,23 @@ from app.database.mongodb import close_client, get_db
 from app.schemas.enums import PredictionType
 
 
-def rebuild_cache(db) -> int:
+def rebuild_cache(db, *, company_id: str | None = None) -> int:
     updated = 0
-    for txn in db["transactions"].find({}, {"transaction_id": 1}):
+    query = {"company_id": company_id} if company_id else {}
+    for txn in db["transactions"].find(query, {"transaction_id": 1, "company_id": 1}):
         tid = txn["transaction_id"]
+        pred_query: dict[str, str] = {"transaction_id": tid}
+        if txn.get("company_id"):
+            pred_query["company_id"] = txn["company_id"]
         sup = list(
             db["fraud_predictions"]
-            .find({"transaction_id": tid, "prediction_type": PredictionType.SUPERVISED.value})
+            .find({**pred_query, "prediction_type": PredictionType.SUPERVISED.value})
             .sort("predicted_at", DESCENDING)
             .limit(1)
         )
         anom = list(
             db["fraud_predictions"]
-            .find({"transaction_id": tid, "prediction_type": PredictionType.ANOMALY.value})
+            .find({**pred_query, "prediction_type": PredictionType.ANOMALY.value})
             .sort("predicted_at", DESCENDING)
             .limit(1)
         )

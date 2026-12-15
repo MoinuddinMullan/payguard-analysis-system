@@ -192,13 +192,13 @@ describe('S5 Remaining Pages (Simple budgets & Plain wording)', () => {
         </ViewModeProvider>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('CUST-1001')).toBeTruthy()
-    expect(container.querySelectorAll('[data-kpi="true"]').length).toBe(3)
-    expect(container.querySelectorAll('table thead th').length).toBe(5)
+    expect(await screen.findByText('Customer #1001')).toBeTruthy()
+    expect(container.querySelectorAll('[data-kpi="true"]').length).toBe(2)
+    expect(container.querySelectorAll('table thead th').length).toBe(4)
     expect(container.querySelectorAll('[data-chart="true"]').length).toBe(0)
   })
 
-  it('Merchants renders <=3 KPIs, 1 chart, and 5 cols in Simple view', async () => {
+  it('Merchants renders <=2 KPIs, 1 chart, and 4 cols in Simple view', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/merchants']}>
         <ViewModeProvider>
@@ -207,12 +207,12 @@ describe('S5 Remaining Pages (Simple budgets & Plain wording)', () => {
       </MemoryRouter>,
     )
     expect((await screen.findAllByText('UrbanCart')).length).toBeGreaterThanOrEqual(1)
-    expect(container.querySelectorAll('[data-kpi="true"]').length).toBe(3)
+    expect(container.querySelectorAll('[data-kpi="true"]').length).toBe(2)
     expect(container.querySelectorAll('[data-chart="true"]').length).toBe(1)
-    expect(container.querySelectorAll('table thead th').length).toBe(5)
+    expect(container.querySelectorAll('table thead th').length).toBe(4)
   })
 
-  it('Live Feed renders 0 charts and 6 cols in Simple view', async () => {
+  it('Live Feed renders 0 charts and 5 cols in Simple view', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/monitoring']}>
         <ViewModeProvider>
@@ -222,10 +222,10 @@ describe('S5 Remaining Pages (Simple budgets & Plain wording)', () => {
     )
     expect(await screen.findByText('Recent Simulated Payments')).toBeTruthy()
     expect(container.querySelectorAll('[data-chart="true"]').length).toBe(0)
-    expect(container.querySelectorAll('table thead th').length).toBe(6)
+    expect(container.querySelectorAll('table thead th').length).toBe(5)
   })
 
-  it('Reports renders 3-step generator and keeps history behind Show more details', async () => {
+  it('Reports renders 3-step generator and keeps history behind Show more', async () => {
     render(
       <MemoryRouter initialEntries={['/reports']}>
         <ViewModeProvider>
@@ -238,7 +238,7 @@ describe('S5 Remaining Pages (Simple budgets & Plain wording)', () => {
     expect(screen.queryByText('Past Reports')).toBeNull()
   })
 
-  it('Notifications renders 5 grouped tabs in Simple view and Settings groups Me & Workspace', async () => {
+  it('Notifications renders 3 grouped tabs in Simple view and Settings groups Me & Workspace', async () => {
     render(
       <MemoryRouter initialEntries={['/notifications']}>
         <ViewModeProvider>
@@ -246,7 +246,7 @@ describe('S5 Remaining Pages (Simple budgets & Plain wording)', () => {
         </ViewModeProvider>
       </MemoryRouter>,
     )
-    expect(await screen.findAllByRole('tab')).toHaveLength(5)
+    expect(await screen.findAllByRole('tab')).toHaveLength(3)
 
     cleanup()
     render(
@@ -256,7 +256,7 @@ describe('S5 Remaining Pages (Simple budgets & Plain wording)', () => {
         </ViewModeProvider>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('Me')).toBeTruthy()
+    expect(await screen.findByText('My account')).toBeTruthy()
     expect(screen.getByText('Workspace')).toBeTruthy()
   })
 })

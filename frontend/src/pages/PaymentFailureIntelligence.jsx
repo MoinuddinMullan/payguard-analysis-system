@@ -34,7 +34,7 @@ import { downloadReport, generateReport } from '../services/reportService'
 import { CHART_COLORS } from '../utils/chartColors'
 import { FAILURE_REASONS, MERCHANT_CATEGORIES, PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from '../utils/constants'
 import { formatINRCompact, formatNumber, formatPercent } from '../utils/format'
-import { friendlyReason } from '../utils/labels'
+import { friendlyReason, plainTextCleanup } from '../utils/labels'
 import { summarizeFailures } from '../utils/summaries'
 
 export default function PaymentFailureIntelligence() {
@@ -141,12 +141,12 @@ export default function PaymentFailureIntelligence() {
   return (
     <div className="flex flex-col gap-gutter-lg">
       <PageHeader
-        title="Why Payments Fail"
+        title="Why payments fail"
         helpKey="failures"
-        subtitle="See why payments are failing and which problems happen most often."
+        subtitle="What is going wrong? Spot the biggest causes of failed payments."
         actions={
           <>
-            {can('transactions:read') && (
+            {isDetailed && can('transactions:read') && (
               <Link
                 to={drillDownSearch}
                 className="px-3.5 py-2 rounded bg-card border border-border-subtle text-label-md font-label text-text-primary hover:bg-card-elevated"
@@ -154,14 +154,13 @@ export default function PaymentFailureIntelligence() {
                 See failed payments
               </Link>
             )}
-            {can('reports:generate') && (
-              <ExportButton
-                label="Download failure report"
-                variant="primary"
-                disabled={!data}
-                onExport={handleExportFailureReport}
-              />
-            )}
+            <ExportButton
+              label="Download report"
+              variant="primary"
+              disabled={!data || !can('reports:generate')}
+              title={!can('reports:generate') ? 'View-only accounts cannot generate new reports' : undefined}
+              onExport={handleExportFailureReport}
+            />
           </>
         }
       />
@@ -241,7 +240,7 @@ export default function PaymentFailureIntelligence() {
             note="Failure rate counts only completed outcomes (pending and on-hold payments are excluded)."
           />
 
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md" aria-label="Failure summary numbers">
+          <section className={`grid grid-cols-1 ${isDetailed ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-gutter-md`} aria-label="Failure summary numbers">
             <KpiCard
               label="Failed payments"
               value={formatNumber(kpis.total_failed.value)}
@@ -252,26 +251,98 @@ export default function PaymentFailureIntelligence() {
             <KpiCard
               label="Payments that failed"
               termKey="failureRate"
-              value={formatPercent(kpis.failure_rate.value, 2)}
+              value={`${Math.round(kpis.failure_rate.value || 0)} of 100`}
               subtitle={
-                kpis.failure_rate.delta_pp !== null
+                isDetailed && kpis.failure_rate.delta_pp !== null
                   ? `${kpis.failure_rate.delta_pp > 0 ? '+' : ''}${kpis.failure_rate.delta_pp} points vs previous period`
-                  : 'Pending and on-hold not counted'
+                  : `Exact ${formatPercent(kpis.failure_rate.value, 1)} · in-progress and on-hold left out`
               }
               tone="warning"
             />
-            <KpiCard
-              label="Money lost to failures"
-              value={formatINRCompact(kpis.estimated_failed_value.value)}
-              subtitle={`Avg ${formatINRCompact(kpis.estimated_failed_value.avg_per_failed_txn)} per failed payment`}
-            />
+            {isDetailed && (
+              <KpiCard
+                label="Money lost to failures"
+                value={formatINRCompact(kpis.estimated_failed_value.value)}
+                subtitle={`Avg ${formatINRCompact(kpis.estimated_failed_value.avg_per_failed_txn)} per failed payment`}
+              />
+            )}
           </section>
 
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
+          <ChartCard
+            title="Top reasons payments fail"
+            subtitle="Sorted by count of failed payments in this period"
+            howToRead="Longer red bars show the biggest causes of failed payments; rare causes are grouped into Other."
+            empty={!topReasonBars.length}
+          >
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={topReasonBars} layout="vertical" margin={{ left: 10, right: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_COLORS.grid} />
+                  <XAxis type="number" tick={{ fontSize: 11, fill: CHART_COLORS.axisText }} />
+                  <YAxis
+                    type="category"
+                    dataKey="label"
+                    width={145}
+                    tick={{ fontSize: 11, fill: CHART_COLORS.axisText }}
+                  />
+                  <Tooltip formatter={(val) => `${formatNumber(val)} failed payments`} />
+                  <Bar dataKey="count" name="Failed payments" fill={CHART_COLORS.failed} radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartCard>
+
+          {/* What we noticed — capped at 3 insights */}
+          <section
+            aria-label="What we noticed"
+            className="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3"
+          >
+            <div>
+              <h2 className="font-headline text-headline-md text-text-primary">What we noticed</h2>
+              <p className="text-body-sm text-text-secondary">
+                Automatic checks against recent averages (patterns noticed, not proven root causes)
+              </p>
+            </div>
+            {insightsList.length ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-body-sm">
+                {insightsList.map((ins) => (
+                  <div key={ins.rule_id} className="p-3.5 rounded bg-card-elevated border border-border-subtle flex flex-col justify-between gap-2">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-label text-label-md text-text-primary">
+                          {isDetailed ? ins.title : plainTextCleanup(ins.title)}
+                        </span>
+                        <StatusBadge status={ins.severity} />
+                      </div>
+                      <p className="text-text-secondary">
+                        {isDetailed ? ins.statement : plainTextCleanup(ins.statement)}
+                      </p>
+                    </div>
+                    {ins.drill_down?.route && (
+                      <Link
+                        to={`${ins.drill_down.route}?${new URLSearchParams(ins.drill_down.query || {}).toString()}`}
+                        className="text-on-teal-tint font-label text-label-sm hover:underline"
+                      >
+                        See matching payments →
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                compact
+                title="No unusual failure patterns"
+                message="All monitored failure rules stayed within expected ranges."
+              />
+            )}
+          </section>
+
+          <MoreDetails count={5} label="Show more">
             <ChartCard
-              className="lg:col-span-6"
               title="Are failures spiking over time?"
               subtitle="Daily share of failed payments (IST); red dots highlight unusual spikes"
+              howToRead="Higher points show days with more failed payments."
               empty={!data.trend?.length}
             >
               <div className="h-60 w-full">
@@ -297,75 +368,6 @@ export default function PaymentFailureIntelligence() {
                 </ResponsiveContainer>
               </div>
             </ChartCard>
-
-            <ChartCard
-              className="lg:col-span-6"
-              title="Top reasons payments fail"
-              subtitle="Sorted by count of failed payments in this period"
-              empty={!topReasonBars.length}
-            >
-              <div className="h-60 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={topReasonBars} layout="vertical" margin={{ left: 10, right: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={CHART_COLORS.grid} />
-                    <XAxis type="number" tick={{ fontSize: 11, fill: CHART_COLORS.axisText }} />
-                    <YAxis
-                      type="category"
-                      dataKey="label"
-                      width={145}
-                      tick={{ fontSize: 11, fill: CHART_COLORS.axisText }}
-                    />
-                    <Tooltip formatter={(val) => formatNumber(val)} />
-                    <Bar dataKey="count" name="Failed payments" fill={CHART_COLORS.failed} radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </ChartCard>
-          </section>
-
-          {/* What we noticed — capped at 3 insights */}
-          <section
-            aria-label="What we noticed"
-            className="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3"
-          >
-            <div>
-              <h2 className="font-headline text-headline-md text-text-primary">What we noticed</h2>
-              <p className="text-body-sm text-text-secondary">
-                Automatic checks against recent averages (patterns noticed, not proven root causes)
-              </p>
-            </div>
-            {insightsList.length ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-body-sm">
-                {insightsList.map((ins) => (
-                  <div key={ins.rule_id} className="p-3.5 rounded bg-card-elevated border border-border-subtle flex flex-col justify-between gap-2">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="font-label text-label-md text-text-primary">{ins.title}</span>
-                        <StatusBadge status={ins.severity} />
-                      </div>
-                      <p className="text-text-secondary">{ins.statement}</p>
-                    </div>
-                    {ins.drill_down?.route && (
-                      <Link
-                        to={`${ins.drill_down.route}?${new URLSearchParams(ins.drill_down.query || {}).toString()}`}
-                        className="text-on-teal-tint font-label text-label-sm hover:underline"
-                      >
-                        See matching payments →
-                      </Link>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                compact
-                title="No unusual failure patterns"
-                message="All monitored failure rules stayed within expected ranges."
-              />
-            )}
-          </section>
-
-          <MoreDetails count={4} label="Show more details">
             {isDetailed && (
               <section className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
                 <KpiCard

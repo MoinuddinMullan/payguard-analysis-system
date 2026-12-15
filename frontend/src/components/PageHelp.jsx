@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PAGE_HELP } from '../utils/helpContent'
 import { ICONS } from '../utils/icons'
+import { openWelcomeGuide } from './WelcomeTour'
 
 export default function PageHelp({ helpKey }) {
   const [open, setOpen] = useState(false)
@@ -80,6 +81,19 @@ export default function PageHelp({ helpKey }) {
               </dl>
             </div>
           )}
+
+          <div className="pt-2 border-t border-border-subtle flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                openWelcomeGuide()
+              }}
+              className="text-label-sm font-label text-on-teal-tint hover:underline"
+            >
+              Open welcome guide
+            </button>
+          </div>
         </div>
       )}
     </div>

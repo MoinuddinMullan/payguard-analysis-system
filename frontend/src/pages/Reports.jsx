@@ -3,6 +3,7 @@ import DataTable from '../components/DataTable'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
 import ExportButton from '../components/ExportButton'
+import IstTime from '../components/IstTime'
 import LoadingState from '../components/LoadingState'
 import MoreDetails from '../components/MoreDetails'
 import NextStep from '../components/NextStep'
@@ -17,9 +18,9 @@ import { usePermissions } from '../hooks/usePermissions'
 import { analyticsService } from '../services/analyticsService'
 import { reportService } from '../services/reportService'
 import { REPORT_TYPE_VALUES } from '../utils/constants'
-import { formatINR, formatIST, formatNumber } from '../utils/format'
+import { formatFriendlyRef, formatINR, formatIST, formatNumber } from '../utils/format'
 import { ICONS } from '../utils/icons'
-import { getEnumLabel, REPORT_FRIENDLY_DESCRIPTIONS } from '../utils/labels'
+import { getEnumLabel, plainTextCleanup, REPORT_FRIENDLY_DESCRIPTIONS } from '../utils/labels'
 import { summarizeReports } from '../utils/summaries'
 
 export default function Reports() {
@@ -167,21 +168,23 @@ export default function Reports() {
         subtitle="Create and download CSV or PDF summaries in three quick steps."
         actions={
           <>
+            {!isSimple && (
+              <ExportButton
+                label="Download CSV"
+                disabled={!selectedReport}
+                onExport={async () => {
+                  await reportService.downloadReport(selectedReport.report_id, 'csv')
+                  addToast('Report CSV downloaded', 'success')
+                }}
+              />
+            )}
             <ExportButton
-              label="Download CSV"
-              disabled={!selectedReport}
-              onExport={async () => {
-                await reportService.downloadReport(selectedReport.report_id, 'csv')
-                addToast('Report CSV downloaded', 'success')
-              }}
-            />
-            <ExportButton
-              label="Download PDF"
+              label={isSimple ? 'Download' : 'Download PDF'}
               variant="primary"
               disabled={!selectedReport}
               onExport={async () => {
                 await reportService.downloadReport(selectedReport.report_id, 'pdf')
-                addToast('Report PDF downloaded', 'success')
+                addToast('Report downloaded', 'success')
               }}
             />
           </>
@@ -226,7 +229,9 @@ export default function Reports() {
               <option value="30d">Last 30 days</option>
               <option value="90d">Last 90 days</option>
             </select>
-            <span className="text-label-sm text-text-secondary">Uses IST calendar boundaries</span>
+            <span className="text-label-sm text-text-secondary">
+              {isSimple ? 'Uses full-day calendar boundaries' : 'Uses IST calendar boundaries'}
+            </span>
           </label>
 
           <div className="lg:col-span-3 flex flex-col gap-1">
@@ -241,7 +246,14 @@ export default function Reports() {
                 {genBusy ? 'Generating…' : 'Generate report'}
               </button>
             ) : (
-              <span className="text-body-sm text-text-secondary py-2">View-only access</span>
+              <button
+                type="button"
+                disabled
+                title="View-only accounts can download existing reports but cannot create new ones"
+                className="w-full px-4 py-2 rounded bg-surface border border-border-subtle text-text-secondary font-label text-label-md cursor-not-allowed opacity-70"
+              >
+                Generate report (locked)
+              </button>
             )}
           </div>
         </div>
@@ -262,11 +274,11 @@ export default function Reports() {
             <div className="flex items-start gap-2.5 px-4 py-2.5 rounded-md bg-warning-tint/70 border border-warning/40 text-body-sm text-on-warning-tint">
               <ICONS.alert size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
               <p>
-                <strong>Simulated / Demo Data Disclosure:</strong> This report includes data from{' '}
+                <strong>{isSimple ? 'Demo Data Notice:' : 'Simulated / Demo Data Disclosure:'}</strong> This report includes data from{' '}
                 {Object.entries(selectedReport.data_sources_summary || {})
-                  .map(([k, v]) => `${k}: ${formatNumber(v)}`)
+                  .map(([k, v]) => `${isSimple ? getEnumLabel('DATA_SOURCES', k) : k}: ${formatNumber(v)}`)
                   .join(' · ')}
-                . Figures do not represent real bank or payment gateway metrics.
+                . Figures do not represent real bank or payment service metrics.
               </p>
             </div>
           )}
@@ -275,20 +287,23 @@ export default function Reports() {
             <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-border-subtle">
               <div>
                 <span className="font-mono text-mono-sm text-on-teal-tint">
-                  {selectedReport.report_id} · {getEnumLabel('REPORT_TYPES', selectedReport.report_type)}
+                  {isSimple ? formatFriendlyRef(selectedReport.report_id) : selectedReport.report_id} ·{' '}
+                  {getEnumLabel('REPORT_TYPES', selectedReport.report_type)}
                 </span>
                 <h2 className="font-headline text-headline-md text-text-primary mt-0.5">{selectedReport.title}</h2>
               </div>
               <div className="text-right text-body-sm text-text-secondary">
                 <div>Created by {selectedReport.generated_by_name}</div>
-                <div className="font-mono text-mono-sm">{formatIST(selectedReport.generated_at)}</div>
+                <IstTime value={selectedReport.generated_at} className="text-text-secondary" />
               </div>
             </div>
 
             <div className={`grid grid-cols-1 sm:grid-cols-2 ${isSimple ? 'lg:grid-cols-4' : 'lg:grid-cols-5'} gap-3`}>
               {visibleSummaryKpis.map((kpi, idx) => (
                 <div key={idx} className="p-3.5 rounded bg-card-elevated border border-border-subtle">
-                  <span className="font-label text-label-sm text-text-secondary block">{kpi.label}</span>
+                  <span className="font-label text-label-sm text-text-secondary block">
+                    {isSimple ? plainTextCleanup(kpi.label) : kpi.label}
+                  </span>
                   <span className="font-metric text-metric-md text-text-primary tabular-nums mt-1 block">
                     {typeof kpi.value === 'number'
                       ? kpi.label.includes('INR') || kpi.label.includes('Value')
@@ -307,9 +322,17 @@ export default function Reports() {
               <div className="flex flex-col gap-2.5 text-body-sm">
                 {(payload.key_findings || []).map((f, i) => (
                   <div key={i} className="p-3.5 rounded bg-card-elevated border border-border-subtle">
-                    <span className="font-label text-label-md text-on-teal-tint block">{f.title}</span>
-                    <p className="text-text-primary mt-0.5">{f.statement}</p>
-                    {f.assumption && <p className="text-label-sm text-on-warning-tint mt-0.5">{f.assumption}</p>}
+                    <span className="font-label text-label-md text-on-teal-tint block">
+                      {isSimple ? plainTextCleanup(f.title) : f.title}
+                    </span>
+                    <p className="text-text-primary mt-0.5">
+                      {isSimple ? plainTextCleanup(f.statement) : f.statement}
+                    </p>
+                    {f.assumption && (
+                      <p className="text-label-sm text-on-warning-tint mt-0.5">
+                        {isSimple ? plainTextCleanup(f.assumption) : f.assumption}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -321,12 +344,14 @@ export default function Reports() {
                 {(payload.recommended_actions || []).map((act, i) => (
                   <li key={i} className="p-3.5 rounded bg-card-elevated border border-border-subtle">
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-label text-label-md text-text-primary font-medium">{act.action}</span>
+                      <span className="font-label text-label-md text-text-primary font-medium">
+                        {isSimple ? plainTextCleanup(act.action) : act.action}
+                      </span>
                       <span className="px-2 py-0.5 rounded-sm bg-info-tint text-on-info-tint font-label text-label-sm">
                         {act.label || 'Suggested · requires human review'}
                       </span>
                     </div>
-                    <p>{act.evidence}</p>
+                    <p>{isSimple ? plainTextCleanup(act.evidence) : act.evidence}</p>
                   </li>
                 ))}
               </ul>

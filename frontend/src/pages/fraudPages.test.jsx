@@ -19,7 +19,7 @@ vi.mock('../hooks/usePolling', () => ({
 }))
 
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'u-1', full_name: 'Fraud Analyst', role: 'fraud_analyst' } }),
+  useAuth: () => ({ user: { id: 'u-1', full_name: 'Demo Company', role: 'company' } }),
 }))
 
 vi.mock('../context/FilterContext', () => ({
@@ -185,10 +185,10 @@ describe('S4 Fraud Pages (Simple vs Detailed)', () => {
         </ViewModeProvider>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('TXN-984001')).toBeTruthy()
+    expect(await screen.findByText('Payment #984001')).toBeTruthy()
     expect(container.querySelectorAll('[data-kpi="true"]').length).toBeLessThanOrEqual(3)
     expect(container.querySelectorAll('[data-chart="true"]').length).toBe(0)
-    expect(container.querySelectorAll('table thead th').length).toBeLessThanOrEqual(6)
+    expect(container.querySelectorAll('table thead th').length).toBeLessThanOrEqual(5)
     expect(screen.getByText(/Unusualness scores \(0–1\) are not probabilities/i)).toBeTruthy()
 
     cleanup()
@@ -203,7 +203,7 @@ describe('S4 Fraud Pages (Simple vs Detailed)', () => {
     expect(detailed.container.querySelectorAll('[data-chart="true"]').length).toBe(2)
   })
 
-  it('Review Cases enforces 4 queue cols, plain decision labels, confirmation dialog, and financial_analyst read-only guard', async () => {
+  it('Review Cases enforces 3 queue cols, plain decision labels, confirmation dialog, and company review controls', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/investigations?case=CASE-4001']}>
         <ViewModeProvider>
@@ -212,13 +212,13 @@ describe('S4 Fraud Pages (Simple vs Detailed)', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText(/1\. What happened/i)).toBeTruthy()
-    expect(container.querySelectorAll('table thead th').length).toBe(4)
+    expect(container.querySelectorAll('table thead th').length).toBe(3)
     expect(screen.getByLabelText('Case progress')).toBeTruthy()
 
     const confirmBtn = screen.getByRole('button', { name: 'Confirm as fraud' })
     expect(confirmBtn.disabled).toBe(false)
     fireEvent.click(confirmBtn)
-    expect(await screen.findByText(/Decision reason \(min 10 characters\)/i)).toBeTruthy()
+    expect(await screen.findByText(/Tell us why, so the team can follow up/i)).toBeTruthy()
 
     cleanup()
     mockPerms = ['fraud:read', 'cases:read']
@@ -234,7 +234,7 @@ describe('S4 Fraud Pages (Simple vs Detailed)', () => {
     expect(disabledBtn.getAttribute('title')).toMatch(/Only fraud analysts or admins/i)
   })
 
-  it('Fraud Models shows Advanced banner, active quality sentence, 4-col Simple table, and expands technical details in Detailed view', async () => {
+  it('Fraud Models shows Advanced banner, active quality sentences, 0 tables/charts in Simple view, and expands technical details in Detailed view', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/ml-lab']}>
         <ViewModeProvider>
@@ -243,8 +243,8 @@ describe('S4 Fraud Pages (Simple vs Detailed)', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByTestId('advanced-banner')).toBeTruthy()
-    expect(screen.getByText(/Modest on demo data:/i)).toBeTruthy()
-    expect(container.querySelectorAll('table thead th').length).toBe(4)
+    expect(screen.getByText(/Modest results on demo data\./i)).toBeTruthy()
+    expect(container.querySelectorAll('table thead th').length).toBe(0)
     expect(container.querySelectorAll('[data-chart="true"]').length).toBe(0)
 
     cleanup()

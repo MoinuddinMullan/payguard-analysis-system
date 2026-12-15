@@ -11,7 +11,7 @@ export default function ViewModeToggle({ compact = false }) {
     >
       {[
         { id: 'simple', label: 'Simple' },
-        { id: 'detailed', label: 'Detailed' },
+        { id: 'detailed', label: 'Full details' },
       ].map((opt) => {
         const active = mode === opt.id
         return (

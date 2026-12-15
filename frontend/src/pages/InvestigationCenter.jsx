@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ConfirmDialog from '../components/ConfirmDialog'
+import CopyRef from '../components/CopyRef'
 import DataTable from '../components/DataTable'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
+import IstTime from '../components/IstTime'
 import LoadingState from '../components/LoadingState'
 import Money from '../components/Money'
 import MoreDetails from '../components/MoreDetails'
@@ -23,8 +25,9 @@ import { usePermissions } from '../hooks/usePermissions'
 import { usePolling } from '../hooks/usePolling'
 import { investigationService } from '../services/investigationService'
 import { PRIORITY_VALUES } from '../utils/constants'
-import { formatIST } from '../utils/format'
+import { formatFriendlyRef, formatFriendlyTime, formatIST } from '../utils/format'
 import { ICONS } from '../utils/icons'
+import { friendlyAnomalyBand, getEnumLabel } from '../utils/labels'
 import { summarizeInvestigations } from '../utils/summaries'
 
 const PRIORITY_BADGE = {
@@ -41,7 +44,7 @@ const PRIORITY_DISPLAY = {
   LOW: 'P4 LOW',
 }
 
-const SIMPLE_QUEUE_COLS = ['case_id', 'amount', 'priority', 'status']
+const SIMPLE_QUEUE_COLS = ['transaction_id', 'risk', 'waiting_since']
 
 function CaseProgressSteps({ activeCase }) {
   const status = activeCase?.status || 'OPEN'
@@ -108,7 +111,7 @@ export default function InvestigationCenter() {
           {
             view,
             page,
-            page_size: 20,
+            page_size: isSimple ? 10 : 20,
             ...(priorityFilter ? { priority: priorityFilter } : {}),
             ...(assigneeFilter ? { assignee: assigneeFilter } : {}),
             ...(debouncedSearch ? { search: debouncedSearch } : {}),
@@ -211,25 +214,29 @@ export default function InvestigationCenter() {
     {
       key: 'case_id',
       label: 'Case',
-      render: (r) => (
-        <span className={`font-mono text-mono-sm font-medium ${r.case_id === selectedCaseId ? 'text-on-teal-tint' : 'text-text-primary'}`}>
-          {r.case_id}
-        </span>
-      ),
+      render: (r) => <CopyRef id={r.case_id} />,
     },
     {
       key: 'transaction_id',
-      label: 'Payment ID',
-      render: (r) => <span className="font-mono text-mono-sm">{r.transaction_id}</span>,
+      label: isDetailed ? 'Payment ID' : 'Reference',
+      render: (r) => <CopyRef id={r.transaction_id} />,
     },
     {
       key: 'risk',
       label: 'Risk',
-      render: (r) => (
-        <span className="font-mono text-mono-sm font-semibold tabular-nums">
-          {r.risk_score ?? '—'}
-        </span>
-      ),
+      render: (r) =>
+        isSimple ? (
+          <RiskBadge level={r.priority === 'CRITICAL' ? 'CRITICAL' : r.priority === 'HIGH' ? 'HIGH' : 'MEDIUM'} score={r.risk_score} />
+        ) : (
+          <span className="font-mono text-mono-sm font-semibold tabular-nums">
+            {r.risk_score ?? '—'}
+          </span>
+        ),
+    },
+    {
+      key: 'waiting_since',
+      label: 'Waiting since',
+      render: (r) => <IstTime value={r.created_at} />,
     },
     {
       key: 'amount',
@@ -246,7 +253,7 @@ export default function InvestigationCenter() {
       label: 'Priority',
       render: (r) => (
         <span className={`px-2 py-0.5 rounded-sm font-label text-label-sm ${PRIORITY_BADGE[r.priority] || PRIORITY_BADGE.MEDIUM}`}>
-          {PRIORITY_DISPLAY[r.priority] || r.priority}
+          {isDetailed ? PRIORITY_DISPLAY[r.priority] || r.priority : getEnumLabel('PRIORITIES', r.priority)}
         </span>
       ),
     },
@@ -262,7 +269,7 @@ export default function InvestigationCenter() {
   return (
     <div className="flex flex-col gap-gutter-lg">
       <PageHeader
-        title="Review Cases"
+        title="Review cases"
         helpKey="cases"
         subtitle="Inspect flagged payments and record whether they are fraud or a false alarm."
       />
@@ -298,7 +305,7 @@ export default function InvestigationCenter() {
                   setSearchInput(e.target.value)
                   setPage(1)
                 }}
-                placeholder="Search CASE / TXN…"
+                placeholder="Search case or payment…"
                 aria-label="Search cases"
                 className="px-2.5 py-1.5 rounded bg-surface border border-border-subtle text-body-sm text-text-primary w-36"
               />
@@ -386,6 +393,13 @@ export default function InvestigationCenter() {
             />
           ) : (
             <>
+              <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded bg-teal-tint/25 border border-border-subtle text-label-sm font-label text-text-primary">
+                <span>1. Look at the payment</span>
+                <span aria-hidden="true">→</span>
+                <span>2. Read what stood out</span>
+                <span aria-hidden="true">→</span>
+                <span>3. Decide</span>
+              </div>
               <CaseProgressSteps activeCase={activeCase} />
 
               {/* 1. What happened */}
@@ -393,13 +407,18 @@ export default function InvestigationCenter() {
                 <div>
                   <span className="text-label-sm font-label uppercase text-text-secondary block">1. What happened</span>
                   <span className="font-mono text-mono-sm text-on-teal-tint font-medium">
-                    {activeCase.case_id} · {activeCase.transaction_id}
+                    {isDetailed
+                      ? `${activeCase.case_id} · ${activeCase.transaction_id}`
+                      : `${formatFriendlyRef(activeCase.case_id)} · ${formatFriendlyRef(activeCase.transaction_id)}`}
                   </span>
                   <h2 className="font-headline text-headline-md text-text-primary mt-0.5">
                     <Money value={detail.transaction?.transaction_amount} /> · {detail.transaction?.merchant_name || 'Unknown Merchant'}
                   </h2>
                   <p className={`text-label-sm font-label mt-1 ${isSlaBreached ? 'text-on-danger-tint font-semibold' : 'text-text-secondary'}`}>
-                    Target review by: {formatIST(activeCase.sla_due_at)} {isSlaBreached ? '(Overdue)' : ''}
+                    {isDetailed
+                      ? `Target review by: ${formatIST(activeCase.sla_due_at)}`
+                      : `Review by: ${formatFriendlyTime(activeCase.sla_due_at)}`}{' '}
+                    {isSlaBreached ? '(Overdue)' : ''}
                   </p>
                 </div>
                 <StatusBadge status={activeCase.display_status || activeCase.status} />
@@ -420,9 +439,10 @@ export default function InvestigationCenter() {
                 </div>
                 {detail.model_explanation?.anomaly && (
                   <p className="text-body-sm text-on-info-tint font-medium">
-                    <Term termKey="anomalyScore" label="Unusual-behaviour score (not a probability)" />:{' '}
-                    {Number(detail.model_explanation.anomaly.anomaly_score).toFixed(3)} (
-                    {Number(detail.model_explanation.anomaly.anomaly_percentile).toFixed(1)}th percentile)
+                    <Term termKey="anomalyScore" label="Unusual behaviour" />:{' '}
+                    {isDetailed
+                      ? `${Number(detail.model_explanation.anomaly.anomaly_score).toFixed(3)} (${Number(detail.model_explanation.anomaly.anomaly_percentile).toFixed(1)}th percentile)`
+                      : `${friendlyAnomalyBand(detail.model_explanation.anomaly.anomaly_score)} (not a fraud chance)`}
                   </p>
                 )}
                 {detail.model_explanation?.supervised?.top_factors?.length > 0 ? (
@@ -524,7 +544,7 @@ export default function InvestigationCenter() {
                           setConfirmState({
                             disposition: 'CONFIRMED_FRAUD',
                             title: 'Confirm as fraud',
-                            message: `Confirming ${activeCase.case_id} as fraud logs your decision permanently and sets is_fraud=true. Proceed only with verified evidence.`,
+                            message: `Confirming ${isDetailed ? activeCase.case_id : formatFriendlyRef(activeCase.case_id)} as fraud saves your decision permanently. Proceed only with verified evidence.`,
                             confirmLabel: 'Confirm as fraud',
                             tone: 'danger',
                           })
@@ -594,7 +614,7 @@ export default function InvestigationCenter() {
                       <li key={n.note_id || idx} className="p-2.5 rounded bg-card-elevated border border-border-subtle">
                         <div className="flex justify-between text-label-sm font-label text-text-secondary mb-0.5">
                           <span>{n.author_name || 'Analyst'} · {n.type}</span>
-                          <span className="font-mono">{formatIST(n.created_at)}</span>
+                          <IstTime value={n.created_at} withSeconds />
                         </div>
                         <p className="text-text-primary">{n.note}</p>
                       </li>
@@ -696,7 +716,7 @@ export default function InvestigationCenter() {
         tone={confirmState?.tone || 'primary'}
         requireReason
         minReasonLength={10}
-        reasonLabel="Decision reason (min 10 characters)"
+        reasonLabel="Tell us why, so the team can follow up (min 10 characters)"
         busy={actionBusy}
         onCancel={() => setConfirmState(null)}
         onConfirm={(reason) => {

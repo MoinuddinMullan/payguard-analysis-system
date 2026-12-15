@@ -1,50 +1,42 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { ICONS } from '../utils/icons'
 import DemoBadge from './DemoBadge'
 
+const MORE_TOOLS_KEY = 'payguard.moreToolsOpen'
+
+function loadMoreToolsOpen() {
+  try {
+    return localStorage.getItem(MORE_TOOLS_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 export const NAV_GROUPS = [
   {
-    id: 'start',
-    label: 'Start',
-    items: [{ path: '/overview', label: 'Overview', Icon: ICONS.overview, permission: 'analytics:read' }],
-  },
-  {
-    id: 'payments',
-    label: 'Payments',
+    id: 'everyday',
+    label: 'Everyday',
     items: [
+      { path: '/overview', label: 'Home', Icon: ICONS.overview, permission: 'analytics:read' },
       { path: '/transactions', label: 'Payments', Icon: ICONS.transactions, permission: 'transactions:read' },
-      { path: '/payment-analytics', label: 'Why Payments Fail', Icon: ICONS.paymentAnalytics, permission: 'analytics:read' },
-      { path: '/monitoring', label: 'Live Feed', Icon: ICONS.monitoring, permission: 'monitoring:read' },
+      { path: '/payment-analytics', label: 'Why payments fail', Icon: ICONS.paymentAnalytics, permission: 'analytics:read' },
+      { path: '/fraud-detection', label: 'Suspicious payments', Icon: ICONS.fraud, permission: 'fraud:read' },
+      { path: '/investigations', label: 'Review cases', Icon: ICONS.investigations, permission: 'cases:read' },
+      { path: '/reports', label: 'Reports', Icon: ICONS.reports, permission: 'reports:read' },
     ],
   },
   {
-    id: 'fraud',
-    label: 'Fraud',
-    items: [
-      { path: '/fraud-detection', label: 'Suspicious Payments', Icon: ICONS.fraud, permission: 'fraud:read' },
-      { path: '/investigations', label: 'Review Cases', Icon: ICONS.investigations, permission: 'cases:read' },
-    ],
-  },
-  {
-    id: 'people',
-    label: 'People and partners',
+    id: 'more_tools',
+    label: 'More tools',
+    collapsible: true,
     items: [
       { path: '/customers', label: 'Customers', Icon: ICONS.customers, permission: 'customers:read' },
       { path: '/merchants', label: 'Merchants', Icon: ICONS.merchants, permission: 'analytics:read' },
-    ],
-  },
-  {
-    id: 'insights',
-    label: 'Insights',
-    items: [{ path: '/reports', label: 'Reports', Icon: ICONS.reports, permission: 'reports:read' }],
-  },
-  {
-    id: 'advanced',
-    label: 'Advanced',
-    items: [
-      { path: '/ml-lab', label: 'Fraud Models', badge: 'Advanced', Icon: ICONS.mlLab, permission: 'models:read' },
+      { path: '/monitoring', label: 'Live demo feed', Icon: ICONS.monitoring, permission: 'monitoring:read' },
+      { path: '/ml-lab', label: 'Fraud detection quality', badge: 'Advanced', Icon: ICONS.mlLab, permission: 'models:read' },
+      { path: '/notifications', label: 'Notifications', Icon: ICONS.notifications, permission: 'notifications:own' },
       { path: '/settings', label: 'Settings', Icon: ICONS.settings, permission: 'authenticated' },
     ],
   },
@@ -62,6 +54,19 @@ export default function Sidebar({
   const auth = useAuth()
   const mobileDrawerRef = useRef(null)
   const wasMobileOpen = useRef(false)
+  const [moreToolsOpen, setMoreToolsOpen] = useState(loadMoreToolsOpen)
+
+  function toggleMoreTools() {
+    setMoreToolsOpen((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(MORE_TOOLS_KEY, String(next))
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }
 
   const visibleGroups = NAV_GROUPS.map((g) => ({
     ...g,
@@ -158,51 +163,73 @@ export default function Sidebar({
         className="flex-1 min-h-0 py-3 px-2.5 flex flex-col gap-3 overflow-y-auto overscroll-contain"
         aria-label="Primary navigation"
       >
-        {visibleGroups.map((group) => (
-          <div key={group.id} className="flex flex-col gap-0.5">
-            {(!collapsed || isMobile) && (
-              <span className="px-3 pt-1 pb-1 text-[11px] font-label uppercase tracking-wider text-on-sidebar">
-                {group.label}
-              </span>
-            )}
-            {group.items.map((item) => {
-              const Icon = item.Icon
-              return (
-                <NavLink
-                  key={item.path}
-                  to={item.path}
-                  title={item.label}
-                  onClick={onCloseMobile}
-                  className={({ isActive }) =>
-                    `flex items-center justify-between gap-2 px-3 py-2 rounded transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      isActive
-                        ? 'bg-white/10 text-on-primary-deep border-l-2 border-primary font-semibold'
-                        : 'text-on-sidebar hover:text-on-primary-deep hover:bg-white/10'
-                    }`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Icon
-                          size={18}
-                          className={`shrink-0 ${isActive ? 'text-primary' : ''}`}
-                          aria-hidden="true"
-                        />
-                        {(!collapsed || isMobile) && <span className="font-label text-label-md truncate">{item.label}</span>}
-                      </span>
-                      {(!collapsed || isMobile) && item.badge && (
-                        <span className="px-1.5 py-0.5 rounded-sm bg-white/10 text-on-sidebar text-[10px] font-label shrink-0">
-                          {item.badge}
-                        </span>
+        {visibleGroups.map((group) => {
+          const groupExpanded = !group.collapsible || moreToolsOpen || (collapsed && !isMobile)
+          return (
+            <div key={group.id} className="flex flex-col gap-0.5">
+              {(!collapsed || isMobile) &&
+                (group.collapsible ? (
+                  <button
+                    type="button"
+                    data-testid="more-tools-toggle"
+                    aria-expanded={moreToolsOpen}
+                    onClick={toggleMoreTools}
+                    className="flex items-center justify-between px-3 pt-2 pb-1 text-[11px] font-label uppercase tracking-wider text-on-sidebar hover:text-on-primary-deep rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span>{group.label}</span>
+                    {moreToolsOpen ? (
+                      <ICONS.chevronDown size={14} aria-hidden="true" />
+                    ) : (
+                      <ICONS.chevronRight size={14} aria-hidden="true" />
+                    )}
+                  </button>
+                ) : (
+                  <span className="px-3 pt-1 pb-1 text-[11px] font-label uppercase tracking-wider text-on-sidebar">
+                    {group.label}
+                  </span>
+                ))}
+              {groupExpanded &&
+                group.items.map((item) => {
+                  const Icon = item.Icon
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      title={item.label}
+                      onClick={onCloseMobile}
+                      className={({ isActive }) =>
+                        `flex items-center justify-between gap-2 px-3 py-2 rounded transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                          isActive
+                            ? 'bg-white/10 text-on-primary-deep border-l-2 border-primary font-semibold'
+                            : 'text-on-sidebar hover:text-on-primary-deep hover:bg-white/10'
+                        }`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <span className="flex items-center gap-3 min-w-0">
+                            <Icon
+                              size={18}
+                              className={`shrink-0 ${isActive ? 'text-primary' : ''}`}
+                              aria-hidden="true"
+                            />
+                            {(!collapsed || isMobile) && (
+                              <span className="font-label text-label-md truncate">{item.label}</span>
+                            )}
+                          </span>
+                          {(!collapsed || isMobile) && item.badge && (
+                            <span className="px-1.5 py-0.5 rounded-sm bg-white/10 text-on-sidebar text-[10px] font-label shrink-0">
+                              {item.badge}
+                            </span>
+                          )}
+                        </>
                       )}
-                    </>
-                  )}
-                </NavLink>
-              )
-            })}
-          </div>
-        ))}
+                    </NavLink>
+                  )
+                })}
+            </div>
+          )
+        })}
       </nav>
 
       <div className="p-3 border-t border-white/10 shrink-0">

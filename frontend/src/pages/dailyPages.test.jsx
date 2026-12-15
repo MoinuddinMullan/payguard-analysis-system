@@ -150,7 +150,7 @@ afterEach(() => {
 })
 
 describe('S3 Daily-Use Pages (Simple vs Detailed)', () => {
-  it('Overview stays within Simple budgets (<=4 KPIs, 1 chart) and expands in Detailed view', async () => {
+  it('Overview stays within Simple budgets (<=3 KPIs, 1 chart) and expands in Detailed view', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/overview']}>
         <ViewModeProvider>
@@ -161,7 +161,7 @@ describe('S3 Daily-Use Pages (Simple vs Detailed)', () => {
     expect(await screen.findByText('Top 5 reasons payments fail')).toBeTruthy()
     expect(screen.getByTestId('plain-summary')).toBeTruthy()
     expect(screen.getByTestId('next-step')).toBeTruthy()
-    expect(container.querySelectorAll('[data-kpi="true"]').length).toBeLessThanOrEqual(4)
+    expect(container.querySelectorAll('[data-kpi="true"]').length).toBeLessThanOrEqual(3)
     expect(container.querySelectorAll('[data-chart="true"]').length).toBeLessThanOrEqual(1)
     expect(screen.queryByText('Payment Status Distribution')).toBeNull()
 
@@ -177,7 +177,7 @@ describe('S3 Daily-Use Pages (Simple vs Detailed)', () => {
     expect(detailed.container.querySelectorAll('[data-chart="true"]').length).toBeGreaterThan(1)
   })
 
-  it('Payments shows <=7 table columns and <=4 filters in Simple view', async () => {
+  it('Payments shows <=5 table columns and <=3 filters in Simple view', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/transactions']}>
         <ViewModeProvider>
@@ -185,8 +185,8 @@ describe('S3 Daily-Use Pages (Simple vs Detailed)', () => {
         </ViewModeProvider>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('TXN-984001')).toBeTruthy()
-    expect(container.querySelectorAll('table thead th').length).toBeLessThanOrEqual(7)
+    expect(await screen.findByText('UrbanCart')).toBeTruthy()
+    expect(container.querySelectorAll('table thead th').length).toBeLessThanOrEqual(5)
     expect(screen.getByRole('button', { name: /More filters/i })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Columns/i })).toBeNull()
 
@@ -203,7 +203,7 @@ describe('S3 Daily-Use Pages (Simple vs Detailed)', () => {
     expect(screen.getByRole('button', { name: /Columns/i })).toBeTruthy()
   })
 
-  it('Why Payments Fail shows <=3 KPIs and <=2 charts in Simple view, expands in Detailed', async () => {
+  it('Why Payments Fail shows <=2 KPIs and <=1 chart in Simple view, expands in Detailed', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/payment-analytics']}>
         <ViewModeProvider>
@@ -212,8 +212,8 @@ describe('S3 Daily-Use Pages (Simple vs Detailed)', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText('What we noticed')).toBeTruthy()
-    expect(container.querySelectorAll('[data-kpi="true"]').length).toBeLessThanOrEqual(3)
-    expect(container.querySelectorAll('[data-chart="true"]').length).toBeLessThanOrEqual(2)
+    expect(container.querySelectorAll('[data-kpi="true"]').length).toBeLessThanOrEqual(2)
+    expect(container.querySelectorAll('[data-chart="true"]').length).toBeLessThanOrEqual(1)
     expect(screen.queryByText('When payments fail')).toBeNull()
 
     cleanup()

@@ -28,7 +28,7 @@ export default function LoadingState({ lines = 4, label = 'Loading PayGuard tele
           <div>
             <span className="font-headline text-headline-sm text-text-primary block">{label}</span>
             <span className="text-label-sm font-label text-text-secondary block">
-              Aggregating IST metrics &amp; ML risk signals…
+              Getting your latest payment information…
             </span>
           </div>
         </div>

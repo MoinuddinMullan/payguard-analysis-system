@@ -11,11 +11,21 @@ from pymongo.database import Database
 
 from app.database.mongodb import get_db
 from app.schemas.enums import DataSource, MerchantCategory, PaymentMethod, RiskLevel, TransactionStatus
+from app.security.tenant import TenantScope, get_tenant_scope
 from app.services.settings_service import ensure_default_settings
 from app.utils.errors import ValidationAppError
 from app.utils.timeutils import parse_ist_date_bounds, to_iso_z
 
 VALID_RANGES = {"today", "7d", "30d", "90d", "custom"}
+
+
+def reject_client_company_id(payload: Any) -> None:
+    """Reject client payloads attempting to supply tenant ownership (M2 §6.2)."""
+    if isinstance(payload, dict) and "company_id" in payload:
+        raise ValidationAppError(
+            "company_id is managed by the server and cannot be provided.",
+            [{"field": "company_id", "message": "Forbidden in request body"}],
+        )
 
 
 def reject_nosql_operators(payload: Any, path: str = "body") -> None:
@@ -52,9 +62,12 @@ class CommonFilters:
     risk_level: list[str] | None
     data_source: list[str] | None
     model: str | None
+    company_id: str | None = None
 
     def to_scope_dict(self) -> dict[str, Any]:
         active: dict[str, Any] = {}
+        if self.company_id:
+            active["company_id"] = self.company_id
         if self.payment_method:
             active["payment_method"] = self.payment_method
         if self.status:
@@ -115,6 +128,7 @@ def get_common_filters(
     risk_level: list[str] | None = Query(default=None),
     data_source: list[str] | None = Query(default=None),
     model: str | None = Query(default=None),
+    scope: TenantScope = Depends(get_tenant_scope),
     db: Database = Depends(get_db),
 ) -> CommonFilters:
     settings_doc = ensure_default_settings(db)
@@ -174,6 +188,7 @@ def get_common_filters(
         risk_level=risks,
         data_source=sources,
         model=model.strip() if model and model.strip() else None,
+        company_id=scope.company_id,
     )
 
 
@@ -181,6 +196,7 @@ def get_date_range_filters(
     range_param: str | None = Query(default=None, alias="range"),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
+    scope: TenantScope = Depends(get_tenant_scope),
     db: Database = Depends(get_db),
 ) -> CommonFilters:
     return get_common_filters(
@@ -196,6 +212,7 @@ def get_date_range_filters(
         risk_level=None,
         data_source=None,
         model=None,
+        scope=scope,
         db=db,
     )
 
@@ -230,6 +247,8 @@ def build_transaction_match(
     prev_period: bool = False,
 ) -> dict[str, Any]:
     clauses: list[dict[str, Any]] = []
+    if filters.company_id:
+        clauses.append({"company_id": filters.company_id})
     if include_time:
         start = filters.prev_start_utc if prev_period else filters.start_utc
         end = filters.prev_end_utc if prev_period else filters.end_utc

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import CopyRef from '../components/CopyRef'
 import DataTable from '../components/DataTable'
 import ErrorState from '../components/ErrorState'
 import KpiCard from '../components/KpiCard'
@@ -18,11 +19,11 @@ import { useApi } from '../hooks/useApi'
 import { useDebounce } from '../hooks/useDebounce'
 import { usePermissions } from '../hooks/usePermissions'
 import { getCustomerProfile, getCustomers } from '../services/analyticsService'
-import { formatINRCompact, formatNumber, formatPercent } from '../utils/format'
+import { formatFriendlyRef, formatINRCompact, formatNumber, formatPercent } from '../utils/format'
 import { friendlyRisk } from '../utils/labels'
 import { summarizeCustomers } from '../utils/summaries'
 
-const SIMPLE_CUSTOMER_COLS = ['customer_id', 'total_txns', 'total_value', 'failed_count', 'max_risk_score']
+const SIMPLE_CUSTOMER_COLS = ['customer_id', 'total_txns', 'total_value', 'max_risk_score']
 
 export default function CustomerIntelligence() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -34,7 +35,7 @@ export default function CustomerIntelligence() {
   const debouncedSearch = useDebounce(searchInput, 300)
   const sort = searchParams.get('sort') || 'total_txns:desc'
   const page = Number(searchParams.get('page') || 1)
-  const pageSize = Number(searchParams.get('page_size') || 25)
+  const pageSize = Number(searchParams.get('page_size') || (isSimple ? 10 : 25))
   const selectedId = searchParams.get('customer') || ''
 
   const [profile, setProfile] = useState(null)
@@ -94,8 +95,8 @@ export default function CustomerIntelligence() {
   const columns = [
     {
       key: 'customer_id',
-      label: 'Customer ID',
-      render: (r) => <span className="font-mono text-mono-sm text-on-teal-tint font-medium">{r.customer_id}</span>,
+      label: isDetailed ? 'Customer ID' : 'Customer',
+      render: (r) => <CopyRef id={r.customer_id} />,
     },
     {
       key: 'total_txns',
@@ -161,7 +162,9 @@ export default function CustomerIntelligence() {
         <>
           <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
             <div>
-              <span className="font-mono text-mono-sm text-on-teal-tint font-medium">{profile.customer_id}</span>
+              <span className="font-mono text-mono-sm text-on-teal-tint font-medium">
+                {isDetailed ? profile.customer_id : formatFriendlyRef(profile.customer_id)}
+              </span>
               <h3 className="font-headline text-headline-md text-text-primary">Anonymized Profile</h3>
             </div>
             <RiskBadge score={profile.max_risk_score} level={profile.risk_level} riskBands={riskBands} />
@@ -194,7 +197,7 @@ export default function CustomerIntelligence() {
                       to={`/investigations?case=${encodeURIComponent(c.case_id)}`}
                       className="font-mono text-mono-sm text-on-teal-tint hover:underline"
                     >
-                      {c.case_id}
+                      {isDetailed ? c.case_id : formatFriendlyRef(c.case_id)}
                     </Link>
                   ))
                 ) : (
@@ -232,7 +235,7 @@ export default function CustomerIntelligence() {
           />
 
           <section
-            className={`grid grid-cols-1 sm:grid-cols-2 ${isSimple ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-gutter-md`}
+            className={`grid grid-cols-1 ${isSimple ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'} gap-gutter-md`}
             aria-label="Customer summary numbers"
           >
             <KpiCard
@@ -241,59 +244,63 @@ export default function CustomerIntelligence() {
               deltaPct={kpis.active_customers.delta_pct}
             />
             <KpiCard
-              label="With repeated failures"
-              value={formatNumber(kpis.repeated_failure_customers)}
-              subtitle="3 or more failed payments in 7 days"
-              tone="danger"
-            />
-            <KpiCard
               label="With unusual activity"
               value={formatNumber(kpis.unusual_behaviour_customers)}
               subtitle={kpis.unusual_rules_caption}
               tone="warning"
             />
             {isDetailed && (
-              <KpiCard
-                label="Avg Payments / Customer"
-                value={kpis.avg_txns_per_customer ?? '—'}
-                subtitle={`Avg ticket ${formatINRCompact(kpis.avg_ticket)}`}
-                tone="success"
-              />
+              <>
+                <KpiCard
+                  label="With repeated failures"
+                  value={formatNumber(kpis.repeated_failure_customers)}
+                  subtitle="3 or more failed payments in 7 days"
+                  tone="danger"
+                />
+                <KpiCard
+                  label="Avg Payments / Customer"
+                  value={kpis.avg_txns_per_customer ?? '—'}
+                  subtitle={`Avg ticket ${formatINRCompact(kpis.avg_ticket)}`}
+                  tone="success"
+                />
+              </>
             )}
           </section>
 
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-start">
-            <div className={`${isDetailed ? 'lg:col-span-4' : 'lg:col-span-4'} bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3`}>
-              <h2 className="font-headline text-headline-md text-text-primary">Risk Segmentation</h2>
-              <div className="flex flex-col gap-2.5 text-body-sm">
-                {data.risk_segmentation.map((seg) => (
-                  <div key={seg.level}>
-                    <div className="flex justify-between mb-1">
-                      <span className="text-text-secondary">{friendlyRisk(seg.level)}</span>
-                      <span className="tabular-nums font-medium">
-                        {formatNumber(seg.count)} ({formatPercent(seg.pct, 1)})
-                      </span>
+            {isDetailed && (
+              <div className="lg:col-span-4 bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3">
+                <h2 className="font-headline text-headline-md text-text-primary">Risk Segmentation</h2>
+                <div className="flex flex-col gap-2.5 text-body-sm">
+                  {data.risk_segmentation.map((seg) => (
+                    <div key={seg.level}>
+                      <div className="flex justify-between mb-1">
+                        <span className="text-text-secondary">{friendlyRisk(seg.level)}</span>
+                        <span className="tabular-nums font-medium">
+                          {formatNumber(seg.count)} ({formatPercent(seg.pct, 1)})
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-surface">
+                        <div
+                          className={`h-full rounded-full ${
+                            seg.level === 'LOW'
+                              ? 'bg-primary'
+                              : seg.level === 'MEDIUM'
+                                ? 'bg-warning'
+                                : seg.level === 'UNSCORED'
+                                  ? 'bg-info'
+                                  : 'bg-danger'
+                          }`}
+                          style={{ width: `${Math.min(100, seg.pct)}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 rounded-full bg-surface">
-                      <div
-                        className={`h-full rounded-full ${
-                          seg.level === 'LOW'
-                            ? 'bg-primary'
-                            : seg.level === 'MEDIUM'
-                              ? 'bg-warning'
-                              : seg.level === 'UNSCORED'
-                                ? 'bg-info'
-                                : 'bg-danger'
-                        }`}
-                        style={{ width: `${Math.min(100, seg.pct)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="lg:col-span-8 flex flex-col gap-3">
+            <div className={`${isDetailed ? 'lg:col-span-8' : 'lg:col-span-12'} flex flex-col gap-3`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-headline text-headline-md text-text-primary">Customer Profiles (Anonymized)</h2>
@@ -301,8 +308,8 @@ export default function CustomerIntelligence() {
                 </div>
                 <input
                   type="search"
-                  aria-label="Search customer ID"
-                  placeholder="Search CUST-####…"
+                  aria-label="Search customer"
+                  placeholder="Search customer…"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   className="px-3 py-1.5 rounded bg-card border border-border-subtle text-body-sm"

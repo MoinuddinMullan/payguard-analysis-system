@@ -19,19 +19,21 @@ def _login_all(client: TestClient, db: Any) -> dict[str, str]:
     creds = seed_default_users(db)
     tokens: dict[str, str] = {}
     for c in creds:
-        res = client.post("/api/auth/login", json={"email": c["email"], "password": c["password"]})
+        res = client.post("/api/auth/login", json={"username": c["username"], "password": c["password"]})
         assert res.status_code == 200
         tokens[c["role"]] = res.json()["access_token"]
     return tokens
 
 
 def _seed_sample_dataset(db: Any, size: int = 1000) -> pd.DataFrame:
+    demo_cid = (db["users"].find_one({"is_demo": True}) or {}).get("company_id", "CMP-0001")
     end_str = utc_now().astimezone(IST).strftime("%Y-%m-%d")
     df = generate_demo_transactions(size=size, days=20, seed=7, end_date=end_str)
     for rec in df.to_dict("records"):
         rec["transaction_time"] = rec["transaction_time"].to_pydatetime()
         rec["created_at"] = rec["created_at"].to_pydatetime()
         rec["updated_at"] = rec["updated_at"].to_pydatetime()
+        rec["company_id"] = demo_cid
         rec["latest_prediction"] = None
         db["transactions"].insert_one(rec)
     return df
@@ -42,7 +44,7 @@ def test_analytics_overview_and_failures_match_independent_pandas(client: TestCl
     df = _seed_sample_dataset(in_memory_db, size=1000)
 
     admin_hdr = {"Authorization": f"Bearer {tokens['admin']}"}
-    viewer_hdr = {"Authorization": f"Bearer {tokens['viewer']}"}
+    comp_hdr = {"Authorization": f"Bearer {tokens['company']}"}
 
     ov_resp = client.get("/api/analytics/overview?range=30d", headers=admin_hdr)
     assert ov_resp.status_code == 200, ov_resp.text
@@ -64,10 +66,10 @@ def test_analytics_overview_and_failures_match_independent_pandas(client: TestCl
     assert ov["recent_transactions"] is not None
     assert ov["latest_alerts"] is not None
 
-    # Viewer permission trimming (§6.5.1)
-    v_ov = client.get("/api/analytics/overview?range=30d", headers=viewer_hdr).json()
-    assert v_ov["recent_transactions"] is None
-    assert v_ov["latest_alerts"] is None
+    # Demo company overview also shows full demo analytics
+    c_ov = client.get("/api/analytics/overview?range=30d", headers=comp_hdr).json()
+    assert c_ov["recent_transactions"] is not None
+    assert c_ov["scope"]["contains_simulated_data"] is True
 
     # Failures endpoint vs pandas
     fail_resp = client.get("/api/analytics/failures?range=30d", headers=admin_hdr)
@@ -80,7 +82,7 @@ def test_analytics_overview_and_failures_match_independent_pandas(client: TestCl
 def test_customer_and_merchant_analytics_and_filter_options(client: TestClient, in_memory_db: Any) -> None:
     tokens = _login_all(client, in_memory_db)
     df = _seed_sample_dataset(in_memory_db, size=1000)
-    hdr = {"Authorization": f"Bearer {tokens['financial_analyst']}"}
+    hdr = {"Authorization": f"Bearer {tokens['company']}"}
 
     meta = client.get("/api/meta/filter-options", headers=hdr)
     assert meta.status_code == 200

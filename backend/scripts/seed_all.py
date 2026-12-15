@@ -56,13 +56,16 @@ def seed_database(
 
     settings_doc = ensure_default_settings(db)
     creds = seed_default_users(db)
+    demo_user = db["users"].find_one({"is_demo": True}) or {}
+    demo_cid = str(demo_user.get("company_id") or next_id(db, "CMP"))
 
     now = utc_now()
     for merchant in MERCHANTS:
         db["merchants"].update_one(
-            {"merchant_id": merchant["merchant_id"]},
+            {"company_id": demo_cid, "merchant_id": merchant["merchant_id"]},
             {
                 "$setOnInsert": {
+                    "company_id": demo_cid,
                     "merchant_name": merchant["merchant_name"],
                     "category": merchant["category"],
                     "is_active": True,
@@ -88,6 +91,9 @@ def seed_database(
             rec["created_at"] = rec["created_at"].to_pydatetime()
         if hasattr(rec["updated_at"], "to_pydatetime"):
             rec["updated_at"] = rec["updated_at"].to_pydatetime()
+        rec["company_id"] = demo_cid
+        rec["external_id"] = rec["transaction_id"]
+        rec["ingested_at"] = rec["created_at"]
         rec["latest_prediction"] = None
 
     for i in range(0, len(records), 2000):
@@ -239,6 +245,7 @@ def seed_database(
                 else:
                     # Fast batch insert of prediction + transaction latest_prediction update
                     sup_doc = {
+                        "company_id": demo_cid,
                         "transaction_id": txn_id,
                         "model_id": sup_reg["model_id"],
                         "model_name": sup_reg["model_name"],
@@ -279,6 +286,7 @@ def seed_database(
                     if anom_reg and a_score is not None:
                         pred_batch.append(
                             {
+                                "company_id": demo_cid,
                                 "transaction_id": txn_id,
                                 "model_id": anom_reg["model_id"],
                                 "model_name": anom_reg["model_name"],
@@ -324,7 +332,8 @@ def seed_database(
         entity_id="seed",
         deep_link="/overview",
         dedupe_key=f"seed:{len(records)}:{seed}",
-        roles=[Role.ADMIN.value, Role.FRAUD_ANALYST.value, Role.FINANCIAL_ANALYST.value, Role.VIEWER.value],
+        roles=[Role.ADMIN.value],
+        company_id=demo_cid,
     )
     log_audit(
         db,
@@ -332,11 +341,13 @@ def seed_database(
         action="data.seeded",
         entity_type="transactions",
         entity_id="synthetic_demo",
+        company_id=demo_cid,
         after_summary={"rows": len(records), "skip_ml": skip_ml, "seed": seed},
     )
     return {
         "transactions": len(records),
         "merchants": len(MERCHANTS),
+        "demo_company_id": demo_cid,
         "credentials": creds,
         "ml": ml_summary,
     }
@@ -374,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Seed OK: transactions={res['transactions']}, merchants={res['merchants']}, ml={res['ml']}")
         for c in res["credentials"]:
             if c["source"] == "generated":
-                print(f"ONE-TIME PASSWORD [{c['role']}] {c['email']} -> {c['password']}")
+                print(f"ONE-TIME PASSWORD [{c['role']}] {c['username']} -> {c['password']}")
         return 0
     finally:
         close_client()
