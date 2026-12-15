@@ -1,6 +1,6 @@
 # PayGuard build progress
 
-Last updated: 2026-12-13 18:35 IST
+Last updated: 2026-12-15 20:34 IST
 
 | Phase | Status | Gate evidence (commands → result) | Commit |
 |---|---|---|---|
@@ -18,6 +18,9 @@ Last updated: 2026-12-13 18:35 IST
 
 ## Known issues
 - `backend/.env` has `MONGODB_URI` populated (`mongodb+srv://`, 1 `@`, no placeholders), but PyMongo raises `InvalidURI: Username and password must be escaped according to RFC 3986, use urllib.parse.quote_plus`. Per `AGENTS.md` / §3.4, `backend/.env` existing lines cannot be rewritten by the agent. Waiting on user to percent-encode special characters (`:`, `/`, `?`, `#`, `%`, etc.) in the `MONGODB_URI` password (or instruct to continue with local/in-memory implementation first).
+
+## Latest verification
+- Fixed the Fraud Detection JSX parse error and corrected the company risk notice's role reference in Investigation Center. `frontend/npm run check` → ESLint passed, 7 Vitest files / 26 tests passed, and Vite production build succeeded (with the existing large-chunk advisory).
 
 ## Deviations from spec/mockups (reference D-xx)
 - All `D-01` through `D-32` from `PayGuard_Antigravity_Master_Prompt.md §2` apply.

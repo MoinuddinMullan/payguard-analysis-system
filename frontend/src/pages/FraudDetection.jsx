@@ -333,15 +333,16 @@ export default function FraudDetection() {
                   addToast('Alerts CSV downloaded', 'success')
                 }}
               />
-              {auth?.user?.role === 'company' && (
-                <p className="text-body-sm text-text-secondary">
-                  Risk checks come from PayGuard's general model, which was trained on demo data. They are warning signs, not proof.
-                </p>
-              )}
             )}
           </>
         }
       />
+
+      {auth?.user?.role === 'company' && (
+        <p className="text-body-sm text-text-secondary">
+          Risk checks come from PayGuard's general model, which was trained on demo data. They are warning signs, not proof.
+        </p>
+      )}
 
       <ScopeNote scope={analytics?.scope} />
 

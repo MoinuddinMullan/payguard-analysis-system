@@ -273,7 +273,7 @@ export default function InvestigationCenter() {
         helpKey="cases"
         subtitle="Inspect flagged payments and record whether they are fraud or a false alarm."
       />
-      {auth?.user?.role === 'company' && (
+      {user?.role === 'company' && (
         <p className="text-body-sm text-text-secondary">
           Risk checks come from PayGuard's general model, which was trained on demo data. They are warning signs, not proof.
         </p>
