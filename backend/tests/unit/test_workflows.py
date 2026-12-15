@@ -46,12 +46,13 @@ def test_case_note_disposition_notification_and_report(client: TestClient, in_me
     admin_doc = next(iter(in_memory_db["users"].find({"email": "admin@example.com"})))
     notification = in_memory_db["notifications"].insert_one(
         {
-            "notification_id": "NTF-00001",
+            "notification_id": "NTF-99001",
             "recipient_user_id": str(admin_doc["_id"]),
             "category": "SYSTEM",
             "severity": "INFO",
             "title": "Test",
             "message": "Test",
+            "dedupe_key": "manual-test-99001",
             "is_read": False,
             "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
         }
@@ -66,6 +67,6 @@ def test_case_note_disposition_notification_and_report(client: TestClient, in_me
     )
     assert generated.status_code == 200
     report_id = generated.json()["report_id"]
-    exported = client.get(f"/api/reports/{report_id}/export/csv", headers=headers)
+    exported = client.get(f"/api/reports/{report_id}/download?format=csv", headers=headers)
     assert exported.status_code == 200
-    assert "synthetic_or_simulated" in exported.text
+    assert "contains_simulated_data" in exported.text

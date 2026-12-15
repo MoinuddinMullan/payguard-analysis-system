@@ -1,74 +1,119 @@
+"""Analytics routes: overview, failures, customers, merchants, fraud (§6.3 & §6.5)."""
+
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pymongo.database import Database
 
 from app.database.mongodb import get_db
 from app.security.permissions import require_permission
+from app.services import analytics_service
+from app.utils.errors import ValidationAppError
+from app.utils.filters import CommonFilters, get_common_filters, get_date_range_filters
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 
-def _transactions(db: Database) -> list[dict[str, Any]]:
-    return list(db["transactions"].find({}))
-
-
 @router.get("/overview")
 def overview(
+    filters: CommonFilters = Depends(get_common_filters),
     current_user: dict[str, Any] = Depends(require_permission("analytics:read")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    docs = _transactions(db)
-    total = len(docs)
-    success = sum(d.get("transaction_status") == "SUCCESS" for d in docs)
-    failed = sum(d.get("transaction_status") == "FAILED" for d in docs)
-    pending = sum(d.get("transaction_status") == "PENDING" for d in docs)
-    flagged = sum(d.get("transaction_status") == "FLAGGED" for d in docs)
-    eligible = success + failed
-    fraud_alerts = sum(d.get("latest_prediction") is not None for d in docs)
-    reasons: dict[str, int] = {}
-    for doc in docs:
-        if doc.get("transaction_status") == "FAILED":
-            reason = doc.get("failure_reason") or "Unspecified"
-            reasons[reason] = reasons.get(reason, 0) + 1
-    return {
-        "total_transactions": total,
-        "successful_payments": success,
-        "failed_payments": failed,
-        "pending_payments": pending,
-        "flagged_payments": flagged,
-        "success_rate": round(success / eligible * 100, 2) if eligible else None,
-        "failure_rate": round(failed / eligible * 100, 2) if eligible else None,
-        "total_transaction_value": round(sum(float(d.get("transaction_amount") or 0) for d in docs), 2),
-        "failed_payment_value": round(
-            sum(float(d.get("transaction_amount") or 0) for d in docs if d.get("transaction_status") == "FAILED"),
-            2,
-        ),
-        "potential_fraud_alerts": db["fraud_alerts"].count_documents({}),
-        "failure_reasons": [{"reason": key, "count": value} for key, value in sorted(reasons.items(), key=lambda p: -p[1])],
-        "data_scope": "excludes pending and flagged from success/failure rate",
-    }
+    return analytics_service.get_overview_analytics(db, filters, current_user)
 
 
 @router.get("/failures")
 def failures(
-    current_user: dict[str, Any] = Depends(require_permission("analytics:read")),
+    failure_reason: str | None = Query(default=None),
+    heatmap_by: str = Query(default="hour"),
+    filters: CommonFilters = Depends(get_common_filters),
+    _current_user: dict[str, Any] = Depends(require_permission("analytics:read")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    docs = [d for d in _transactions(db) if d.get("transaction_status") == "FAILED"]
-    reasons: dict[str, int] = {}
-    methods: dict[str, dict[str, int]] = {}
-    for doc in docs:
-        reason = doc.get("failure_reason") or "Unspecified"
-        reasons[reason] = reasons.get(reason, 0) + 1
-        method = doc.get("payment_method") or "UNKNOWN"
-        bucket = methods.setdefault(method, {"total": 0, "failed": 0})
-        bucket["failed"] += 1
-    return {
-        "failed_payments": len(docs),
-        "failed_payment_value": round(sum(float(d.get("transaction_amount") or 0) for d in docs), 2),
-        "failure_reasons": [{"reason": k, "count": v} for k, v in sorted(reasons.items(), key=lambda p: -p[1])],
-        "payment_methods": [{"payment_method": k, "failed": v["failed"]} for k, v in methods.items()],
-    }
+    if heatmap_by not in ("hour", "day_hour"):
+        raise ValidationAppError(
+            "heatmap_by must be 'hour' or 'day_hour'.",
+            [{"field": "heatmap_by", "message": "Allowed: hour, day_hour"}],
+        )
+    return analytics_service.get_failure_analytics(
+        db,
+        filters,
+        failure_reason=failure_reason,
+        heatmap_by=heatmap_by,
+    )
+
+
+@router.get("/customers")
+def analytics_customers(
+    search: str | None = Query(default=None),
+    sort: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    filters: CommonFilters = Depends(get_common_filters),
+    _current_user: dict[str, Any] = Depends(require_permission("customers:read")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    return analytics_service.get_customer_analytics(
+        db,
+        filters,
+        search=search,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/customers/{customer_id}")
+def analytics_customer_profile(
+    customer_id: str,
+    filters: CommonFilters = Depends(get_common_filters),
+    _current_user: dict[str, Any] = Depends(require_permission("customers:read")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    return analytics_service.get_customer_profile(db, customer_id, filters)
+
+
+@router.get("/merchants")
+def analytics_merchants(
+    search: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    elevated_only: bool = Query(default=False),
+    sort: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    filters: CommonFilters = Depends(get_common_filters),
+    _current_user: dict[str, Any] = Depends(require_permission("analytics:read")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    return analytics_service.get_merchant_analytics(
+        db,
+        filters,
+        search=search,
+        category=category,
+        elevated_only=elevated_only,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/merchants/{merchant_id}")
+def analytics_merchant_detail(
+    merchant_id: str,
+    filters: CommonFilters = Depends(get_date_range_filters),
+    _current_user: dict[str, Any] = Depends(require_permission("analytics:read")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    return analytics_service.get_merchant_detail(db, merchant_id, filters)
+
+
+@router.get("/fraud")
+def analytics_fraud(
+    filters: CommonFilters = Depends(get_common_filters),
+    _current_user: dict[str, Any] = Depends(require_permission("fraud:read")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    return analytics_service.get_fraud_analytics(db, filters)

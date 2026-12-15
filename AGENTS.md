@@ -50,3 +50,6 @@ In these files `§n` is a section of the master prompt; `spec §n` is a section 
 ## Commands (keep this section updated as the repo evolves)
 - Backend: `cd backend && python -m scripts.check_db` · `python -m scripts.init_db` · `python -m scripts.seed_all` · `uvicorn app.main:app --reload` · `pytest -q`
 - Frontend: `cd frontend && npm ci` · `npm run dev` · `npm run check` · `npm run test:e2e`
+
+## Simplification
+- PayGuard defaults to a **Simple** view (`ViewModeContext`, `Simple | Detailed` toggle in the topbar, `?view=detailed` URL override) with plain labels defined in `frontend/src/utils/labels.js` (`documentation/glossary.md`) and a fixed left sidebar shell (`DashboardLayout.jsx`). Detailed view restores every technical chart, column, and ML control without removing any backend rule or RBAC check. See `docs/SIMPLIFY_REPORT.md` and `docs/DECISIONS.md` (decisions `S-01`–`S-03`).

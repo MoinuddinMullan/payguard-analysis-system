@@ -8,6 +8,7 @@ from pymongo.database import Database
 from app.config import get_settings
 from app.database.mongodb import get_db, ping_db
 from app.schemas.common import HealthResponse
+from app.services.simulator_service import simulator_manager
 from app.utils.timeutils import to_iso_z, utc_now
 
 router = APIRouter(tags=["health"])
@@ -36,14 +37,16 @@ def health_check() -> HealthResponse:
         except Exception:
             db_status = "unconfigured"
 
+    sim = simulator_manager.get_state()
     return HealthResponse(
         status="ok" if db_status == "ok" else "degraded",
         db=db_status,
         simulator={
-            "running": False,
-            "speed": 1,
+            "running": sim["running"],
+            "speed": sim["speed"],
             "autostart": settings.SIMULATOR_AUTOSTART,
             "cap": settings.SIMULATOR_MAX_DOCS,
+            "cap_reached": sim["cap_reached"],
         },
         version=settings.APP_VERSION,
         server_time=to_iso_z(utc_now()) or "",

@@ -1,33 +1,118 @@
+"""Fraud prediction and alert queue routes (§6.3 & §6.4.2)."""
+
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends, Query, Request
+from fastapi.responses import Response
+from pymongo import DESCENDING
 from pymongo.database import Database
 
 from app.database.mongodb import get_db
 from app.security.permissions import require_permission
+from app.security.rate_limit import client_ip
+from app.services import fraud_service
+from app.utils.filters import reject_nosql_operators
+from app.utils.serialization import serialize_doc
 
 router = APIRouter(prefix="/fraud", tags=["fraud"])
 
 
-@router.get("/alerts")
-def list_alerts(
-    current_user: dict[str, Any] = Depends(require_permission("fraud:read")),
+@router.post("/predict")
+def predict_fraud(
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    current_user: dict[str, Any] = Depends(require_permission("fraud:predict")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    items = [dict(doc, id=str(doc["_id"])) for doc in db["fraud_alerts"].find({}).sort("created_at", -1).limit(100)]
-    for item in items:
-        item.pop("_id", None)
-    return {"items": items, "total": db["fraud_alerts"].count_documents({})}
+    reject_nosql_operators(payload)
+    return fraud_service.score_transaction_by_id(
+        db,
+        transaction_id=str(payload["transaction_id"]),
+        model_id=payload.get("model_id") or "active",
+        force=bool(payload.get("force", False)),
+        create_alert=bool(payload.get("create_alert", True)),
+        eval_split="live",
+        actor=current_user,
+        ip=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        request_id=getattr(request.state, "request_id", None),
+    )
+
+
+@router.get("/alerts")
+def list_alerts(
+    severity: list[str] | None = Query(default=None),
+    model: str | None = Query(default=None),
+    status: list[str] | None = Query(default=None),
+    alert_source: str | None = Query(default=None),
+    date_from: str | None = Query(default=None),
+    date_to: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    _current_user: dict[str, Any] = Depends(require_permission("fraud:read")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    return fraud_service.list_alerts(
+        db,
+        severity=severity,
+        model=model,
+        status=status,
+        alert_source=alert_source,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/alerts/export")
+def export_alerts(
+    severity: list[str] | None = Query(default=None),
+    model: str | None = Query(default=None),
+    status: list[str] | None = Query(default=None),
+    alert_source: str | None = Query(default=None),
+    date_from: str | None = Query(default=None),
+    date_to: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    _current_user: dict[str, Any] = Depends(require_permission("fraud:read")),
+    db: Database = Depends(get_db),
+) -> Response:
+    csv_text = fraud_service.export_alerts_csv(
+        db,
+        severity=severity,
+        model=model,
+        status=status,
+        alert_source=alert_source,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+    )
+    return Response(
+        content=csv_text,
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="payguard-fraud-alerts.csv"'},
+    )
+
+
+@router.get("/alerts/{alert_id}")
+def get_alert(
+    alert_id: str,
+    _current_user: dict[str, Any] = Depends(require_permission("fraud:read")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    return fraud_service.get_alert_detail(db, alert_id)
 
 
 @router.get("/predictions")
-def predictions(
-    current_user: dict[str, Any] = Depends(require_permission("fraud:read")),
+def list_predictions(
+    transaction_id: str | None = Query(default=None),
+    _current_user: dict[str, Any] = Depends(require_permission("fraud:read")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    items = [dict(doc, id=str(doc["_id"])) for doc in db["fraud_predictions"].find({}).sort("predicted_at", -1).limit(100)]
-    for item in items:
-        item.pop("_id", None)
-    return {"items": items, "total": db["fraud_predictions"].count_documents({})}
+    filt = {"transaction_id": transaction_id} if transaction_id else {}
+    items = [serialize_doc(doc) for doc in db["fraud_predictions"].find(filt).sort("predicted_at", DESCENDING).limit(100)]
+    return {"items": items, "total": db["fraud_predictions"].count_documents(filt)}

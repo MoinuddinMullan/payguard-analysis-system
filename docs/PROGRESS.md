@@ -1,9 +1,10 @@
 # PayGuard build progress
 
-Last updated: 2026-12-10 10:55 IST
+Last updated: 2026-12-13 18:35 IST
 
 | Phase | Status | Gate evidence (commands → result) | Commit |
 |---|---|---|---|
+| P-A — Unblock environment | blocked (Atlas URI encoding) | Recreated `backend/.venv` with local Python 3.12.0; `pip check` → `No broken requirements found`; ML imports OK (`sklearn 1.9.1`, `xgboost 3.4.1`); `pytest -q` → 16 unit tests passed, 1 Atlas integration test errored (`InvalidURI: Username and password must be escaped according to RFC 3986`); frontend `npm run lint`, `npm run test` (3 passed), `npm run build` all pass | pending |
 | P0 — Discovery & scaffolding | blocked | 13 Stitch HTML files + spec present; `.env` files ignored; `pip check` → no broken requirements; `check_db.py` ran and reported missing `MONGODB_URI` without printing secrets; live Atlas gate remains blocked | pending |
 | P1 — Backend foundation, auth, RBAC, audit | partial | Fixed the login route's missing password argument; project-venv full suite → 16 passed, 1 Atlas integration skipped; live Atlas integration remains pending until `MONGODB_URI` is available | pending |
 | P2 — Data layer: generator, import, transactions API | partial | Generator repeatability passes; transaction list/detail/export/import routes and card-data rejection pass 2 focused tests; 30,000-row Atlas seed and `IXSCAN` evidence remain blocked by `MONGODB_URI` | pending |
@@ -16,11 +17,11 @@ Last updated: 2026-12-10 10:55 IST
 | P9 — Documentation, screenshots, final verification | partial | README and delivery documentation exist; screenshots, 14-scenario Playwright suite, and fresh-clone Atlas verification remain | pending |
 
 ## Known issues
-- `backend/.env` has `MONGODB_URI=` blank (the user opted to populate `MONGODB_URI` afterwards). Live Atlas connectivity (`check_db.py`, `init_db.py`, `seed_all.py`, DB-backed integration tests) cannot pass until `MONGODB_URI` is provided; unit tests, ML pipeline tests, frontend checks, and static/security audits will run and be verified locally, and Atlas gates will be clearly listed as pending user URI in `FINAL_REPORT.md` unless `MONGODB_URI` is supplied earlier.
+- `backend/.env` has `MONGODB_URI` populated (`mongodb+srv://`, 1 `@`, no placeholders), but PyMongo raises `InvalidURI: Username and password must be escaped according to RFC 3986, use urllib.parse.quote_plus`. Per `AGENTS.md` / §3.4, `backend/.env` existing lines cannot be rewritten by the agent. Waiting on user to percent-encode special characters (`:`, `/`, `?`, `#`, `%`, etc.) in the `MONGODB_URI` password (or instruct to continue with local/in-memory implementation first).
 
 ## Deviations from spec/mockups (reference D-xx)
 - All `D-01` through `D-32` from `PayGuard_Antigravity_Master_Prompt.md §2` apply.
 - See `docs/DECISIONS.md` for additional engineering decisions.
 
 ## Resume here (next concrete step)
-- Supply `MONGODB_URI` for Atlas diagnostics. Then seed/init, run Atlas integration and Explain-plan gates, finish batch-vs-online parity, anomaly/model registry, PDF export, Playwright/axe, screenshots, and the 14-scenario suite.
+- Re-run `python -m scripts.check_db` and `pytest -q` after `MONGODB_URI` percent-encoding is fixed, then execute `P-B` → `P-H` in `docs/COMPLETION_AUDIT.md`.

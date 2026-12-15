@@ -73,3 +73,5 @@ Integration tests require `MONGODB_URI` and `MONGODB_TEST_DATABASE` ending in `_
 - [ML methodology](documentation/ml_methodology.md)
 - [Testing](documentation/testing.md)
 - [Demo guide](documentation/demo_guide.md)
+- [Plain-language glossary](documentation/glossary.md)
+- [Simplification report](docs/SIMPLIFY_REPORT.md)

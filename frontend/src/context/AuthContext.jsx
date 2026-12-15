@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { login as loginApi, logout as logoutApi, me } from '../services/authService'
 
 const AuthContext = createContext(null)
@@ -9,42 +9,76 @@ export function AuthProvider({ children }) {
   const [flags, setFlags] = useState(null)
   const [loading, setLoading] = useState(true)
 
+  const refreshMe = useCallback(async () => {
+    const result = await me()
+    setUser(result.user)
+    setPermissions(result.permissions || [])
+    setFlags(result)
+    return result
+  }, [])
+
   useEffect(() => {
     if (!sessionStorage.getItem('payguard_token') && !localStorage.getItem('payguard_token')) {
       setLoading(false)
       return
     }
-    me().then((result) => {
-      setUser(result.user)
-      setPermissions(result.permissions)
-      setFlags(result)
-    }).catch(() => {
-      sessionStorage.removeItem('payguard_token')
-      localStorage.removeItem('payguard_token')
-    }).finally(() => setLoading(false))
+    refreshMe()
+      .catch(() => {
+        sessionStorage.removeItem('payguard_token')
+        localStorage.removeItem('payguard_token')
+        setUser(null)
+        setPermissions([])
+        setFlags(null)
+      })
+      .finally(() => setLoading(false))
+  }, [refreshMe])
+
+  useEffect(() => {
+    const handleUnauth = () => {
+      setUser(null)
+      setPermissions([])
+      setFlags(null)
+    }
+    window.addEventListener('payguard:unauthenticated', handleUnauth)
+    return () => window.removeEventListener('payguard:unauthenticated', handleUnauth)
   }, [])
 
   async function login(email, password, rememberMe) {
     const result = await loginApi(email, password, rememberMe)
     setUser(result.user)
-    setPermissions(result.permissions || [])
     const flagsResult = await me()
+    setUser(flagsResult.user)
+    setPermissions(flagsResult.permissions || [])
     setFlags(flagsResult)
-    return result
+    return flagsResult
   }
 
   async function logout() {
-    try { await logoutApi() } catch { /* local logout remains safe */ }
+    try {
+      await logoutApi()
+    } catch {
+      /* local logout remains safe */
+    }
+    sessionStorage.removeItem('payguard_token')
+    localStorage.removeItem('payguard_token')
     setUser(null)
     setPermissions([])
     setFlags(null)
   }
 
-  const value = useMemo(() => ({
-    user, permissions, flags, loading,
-    can: (permission) => permissions.includes(permission),
-    login, logout,
-  }), [user, permissions, flags, loading])
+  const value = useMemo(
+    () => ({
+      user,
+      permissions,
+      flags,
+      loading,
+      can: (permission) => permissions.includes(permission),
+      login,
+      logout,
+      refreshMe,
+    }),
+    [user, permissions, flags, loading, refreshMe],
+  )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

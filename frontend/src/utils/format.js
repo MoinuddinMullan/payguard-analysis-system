@@ -1,5 +1,5 @@
 export function formatINR(value, decimals = 0) {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—'
+  if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return '—'
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
@@ -9,32 +9,83 @@ export function formatINR(value, decimals = 0) {
 }
 
 export function formatINRCompact(value) {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—'
+  if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return '—'
   const n = Number(value)
-  if (n >= 1e7) return `₹${(n / 1e7).toFixed(2)} Cr`
-  if (n >= 1e5) return `₹${(n / 1e5).toFixed(2)} L`
-  if (n >= 1e3) return `₹${(n / 1e3).toFixed(2)} K`
+  const abs = Math.abs(n)
+  const sign = n < 0 ? '-' : ''
+  if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`
+  if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(2)} L`
+  if (abs >= 1e3) return `${sign}₹${(abs / 1e3).toFixed(2)} K`
   return formatINR(n)
 }
 
+export function formatNumber(value) {
+  if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return '—'
+  return new Intl.NumberFormat('en-IN').format(Number(value))
+}
+
 export function formatPercent(value, dp = 1) {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—'
+  if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return '—'
   return `${Number(value).toFixed(dp)}%`
 }
 
-export function formatIST(value) {
+export function formatDelta(pct, { invert = false, suffix = '%' } = {}) {
+  if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) {
+    return { text: '—', tone: 'neutral', direction: 'flat' }
+  }
+  const n = Number(pct)
+  const sign = n > 0 ? '+' : ''
+  const direction = n > 0 ? 'up' : n < 0 ? 'down' : 'flat'
+  let tone = 'neutral'
+  if (n > 0) tone = invert ? 'danger' : 'positive'
+  else if (n < 0) tone = invert ? 'positive' : 'danger'
+  return { text: `${sign}${n.toFixed(2)}${suffix}`, tone, direction }
+}
+
+export function formatIST(value, { withSeconds = false } = {}) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  const datePart = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+  const timePart = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(withSeconds ? { second: '2-digit' } : {}),
+    hour12: false,
+  }).format(date)
+  return `${datePart}, ${timePart} IST`
+}
+
+export function formatISTTimeOnly(value) {
   if (!value) return '—'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
   return `${new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(date)}, ${new Intl.DateTimeFormat('en-IN', {
-    timeZone: 'Asia/Kolkata',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hour12: false,
   }).format(date)} IST`
+}
+
+export function formatRelative(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  const diffSec = Math.floor((Date.now() - date.getTime()) / 1000)
+  if (diffSec < 60) return 'just now'
+  const mins = Math.floor(diffSec / 60)
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.floor(hrs / 24)
+  if (days < 30) return `${days}d ago`
+  return formatIST(value)
 }

@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from app.config import get_settings
 from app.database.indexes import ensure_collections_and_indexes
 from app.database.mongodb import close_client, get_db, ping_db
+from app.jobs.runner import shutdown_executors
 from app.routes import (
     analytics,
     audit,
@@ -24,6 +25,7 @@ from app.routes import (
     health,
     investigations,
     merchants,
+    meta,
     models,
     monitoring,
     notifications,
@@ -33,6 +35,7 @@ from app.routes import (
 )
 from app.routes import settings as settings_routes
 from app.security.auth import verify_password_hashing_works
+from app.services.simulator_service import simulator_manager
 from app.utils.errors import error_payload, register_exception_handlers
 from app.utils.logging import configure_logging
 
@@ -59,7 +62,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     else:
         _logger.warning("MONGODB_URI is empty; running without live MongoDB connection.")
 
+    if cfg.APP_ENV != "test":
+        simulator_manager.start_background_thread()
+
     yield
+    simulator_manager.stop_background_thread()
+    shutdown_executors()
     close_client()
 
 
@@ -145,6 +153,7 @@ def create_app() -> FastAPI:
     app.include_router(monitoring.router, prefix=api_prefix)
     app.include_router(notifications.router, prefix=api_prefix)
     app.include_router(reports.router, prefix=api_prefix)
+    app.include_router(meta.router, prefix=api_prefix)
 
     return app
 

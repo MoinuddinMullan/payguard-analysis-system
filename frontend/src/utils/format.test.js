@@ -8,7 +8,7 @@ describe('PayGuard formatting', () => {
   })
   it('formats compact INR and percentages', () => {
     expect(formatINRCompact(48620000)).toBe('₹4.86 Cr')
-    expect(formatPercent(94.24, 2)).toBe('94.24%')
+    expect(formatPercent(87.65, 2)).toBe('87.65%')
   })
   it('formats IST and rejects invalid dates', () => {
     expect(formatIST('2026-12-09T08:58:00Z')).toContain('IST')

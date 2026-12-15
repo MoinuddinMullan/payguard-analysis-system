@@ -1,79 +1,107 @@
+"""Investigation Center routes (§6.3 & §6.4.3)."""
+
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends, Query, Request, status
 from pymongo.database import Database
-from fastapi import Body
-from bson import ObjectId
-from app.utils.timeutils import utc_now
-from app.services.audit_service import log_audit
 
 from app.database.mongodb import get_db
 from app.security.permissions import require_permission
+from app.security.rate_limit import client_ip
+from app.services import investigation_service
+from app.utils.filters import reject_nosql_operators
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
 
 
 @router.get("")
-def cases(
+def list_cases(
+    view: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    priority: str | None = Query(default=None),
+    assignee: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
     current_user: dict[str, Any] = Depends(require_permission("cases:read")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    items = [dict(doc, id=str(doc["_id"])) for doc in db["investigation_cases"].find({}).sort("created_at", -1).limit(100)]
-    for item in items:
-        item.pop("_id", None)
-    return {"items": items, "total": db["investigation_cases"].count_documents({})}
+    return investigation_service.list_cases(
+        db,
+        view=view,
+        status=status_filter,
+        priority=priority,
+        assignee=assignee,
+        search=search,
+        current_user=current_user,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_case(
+    payload: dict[str, Any] = Body(...),
+    current_user: dict[str, Any] = Depends(require_permission("cases:write")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    reject_nosql_operators(payload)
+    return investigation_service.create_case(
+        db,
+        alert_id=payload.get("alert_id"),
+        transaction_id=payload.get("transaction_id"),
+        priority=payload.get("priority"),
+        assigned_analyst_id=payload.get("assigned_analyst_id"),
+        actor=current_user,
+    )
+
+
+@router.get("/{case_id}")
+def get_case(
+    case_id: str,
+    _current_user: dict[str, Any] = Depends(require_permission("cases:read")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    return investigation_service.get_case_detail(db, case_id)
 
 
 @router.patch("/{case_id}")
 def update_case(
     case_id: str,
+    request: Request,
     payload: dict[str, Any] = Body(...),
     current_user: dict[str, Any] = Depends(require_permission("cases:write")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    case = db["investigation_cases"].find_one({"case_id": case_id})
-    if not case:
-        from app.utils.errors import NotFoundError
-        raise NotFoundError("Investigation case not found.")
-    updates: dict[str, Any] = {"updated_at": utc_now()}
-    allowed_statuses = {"OPEN", "UNDER_REVIEW", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "CLOSED"}
-    if "status" in payload:
-        if payload["status"] not in allowed_statuses:
-            from app.utils.errors import ValidationAppError
-            raise ValidationAppError("Invalid case status.", [{"field": "status", "message": "Unsupported status"}])
-        updates["status"] = payload["status"]
-    if "disposition" in payload:
-        if payload["disposition"] not in {"CONFIRMED_FRAUD", "FALSE_POSITIVE"}:
-            from app.utils.errors import ValidationAppError
-            raise ValidationAppError("Invalid disposition.", [{"field": "disposition", "message": "Unsupported disposition"}])
-        updates["disposition"] = payload["disposition"]
-        updates["disposition_at"] = utc_now()
-        updates["disposition_by"] = current_user["id"]
-    if "note" in payload and str(payload["note"]).strip():
-        notes = case.get("notes", [])
-        if len(notes) < 200:
-            notes.append({
-                "note_id": str(ObjectId()),
-                "author_id": current_user["id"],
-                "author_name": current_user["full_name"],
-                "type": "note",
-                "note": str(payload["note"]).strip()[:5000],
-                "created_at": utc_now(),
-            })
-            updates["notes"] = notes
-    db["investigation_cases"].update_one({"case_id": case_id}, {"$set": updates})
-    updated = db["investigation_cases"].find_one({"case_id": case_id})
-    result = dict(updated, id=str(updated["_id"]))
-    result.pop("_id", None)
-    log_audit(
+    reject_nosql_operators(payload)
+    return investigation_service.update_case(
         db,
+        case_id=case_id,
+        payload=payload,
         actor=current_user,
-        action="case.status_changed" if "status" in payload else "case.disposition_set" if "disposition" in payload else "case.note_added",
-        entity_type="investigation_case",
-        entity_id=case_id,
-        before_summary={"status": case.get("status"), "disposition": case.get("disposition")},
-        after_summary={key: value for key, value in updates.items() if key not in {"updated_at", "notes"}},
+        ip=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        request_id=getattr(request.state, "request_id", None),
     )
-    return result
+
+
+@router.post("/{case_id}/notes")
+def add_note(
+    case_id: str,
+    request: Request,
+    payload: dict[str, Any] = Body(...),
+    current_user: dict[str, Any] = Depends(require_permission("cases:write")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    reject_nosql_operators(payload)
+    return investigation_service.add_case_note(
+        db,
+        case_id=case_id,
+        note_text=str(payload.get("note") or ""),
+        actor=current_user,
+        ip=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        request_id=getattr(request.state, "request_id", None),
+    )

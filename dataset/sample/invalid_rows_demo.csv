@@ -1,0 +1,7 @@
+transaction_id,customer_id,merchant_id,merchant_name,merchant_category,device_id,device_type,transaction_amount,currency,transaction_time,payment_method,provider_name,transaction_status,failure_reason
+TXN-DEMO-9001,CUST-1001,MRC-101,UrbanCart,E-Commerce,DEV-A1B2-MH,ANDROID,1499.00,INR,2026-12-01T10:15:00+05:30,UPI,Demo UPI Switch,SUCCESS,
+TXN-DEMO-9002,CUST-1002,MRC-102,QuickMart,Grocery,DEV-B2C3-KA,IOS,-450.00,INR,2026-12-01T11:00:00+05:30,Credit Card,Demo Card Network,SUCCESS,
+TXN-DEMO-9003,CUST-1003,MRC-104,TravelNest,Travel,DEV-C3D4-DL,DESKTOP_WEB,12500.00,INR,not-a-timestamp,Net Banking,Demo NetBank Direct,FAILED,TIMEOUT
+TXN-DEMO-9004,CUST-1004,MRC-106,FoodSquare,Food Delivery,DEV-D4E5-TN,ANDROID,640.00,INR,2026-12-01T12:30:00+05:30,Wallet,Demo Wallet Hub,UNKNOWN_STATUS,
+TXN-DEMO-9001,CUST-1001,MRC-101,UrbanCart,E-Commerce,DEV-A1B2-MH,ANDROID,1499.00,INR,2026-12-01T10:15:00+05:30,UPI,Demo UPI Switch,SUCCESS,
+TXN-DEMO-9005,CUST-1005,MRC-108,TechHub,Electronics,DEV-E5F6-KA,ANDROID,22400.00,INR,2026-12-01T13:10:00+05:30,UPI,Demo UPI Switch,FAILED,

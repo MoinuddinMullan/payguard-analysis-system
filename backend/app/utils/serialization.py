@@ -1,7 +1,8 @@
-"""Document serialization helpers (ObjectId -> str, datetime -> ISO-8601 Z)."""
+"""Document serialization helpers (ObjectId -> str, datetime -> ISO-8601 Z, NaN -> None)."""
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import Any
 
@@ -15,6 +16,8 @@ def serialize_value(val: Any) -> Any:
         return str(val)
     if isinstance(val, datetime):
         return to_iso_z(val)
+    if isinstance(val, float) and (math.isnan(val) or math.isinf(val)):
+        return None
     if isinstance(val, dict):
         return {k: serialize_value(v) for k, v in val.items()}
     if isinstance(val, list):

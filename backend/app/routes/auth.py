@@ -14,6 +14,7 @@ from app.schemas.enums import DataSource
 from app.security.permissions import get_permissions_for_role, require_authenticated
 from app.security.rate_limit import check_login_rate_limit, client_ip
 from app.services import user_service
+from app.services.simulator_service import simulator_manager
 from app.utils.timeutils import to_iso_z
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -65,11 +66,7 @@ def get_me(
         "permissions": get_permissions_for_role(current_user["role"]),
         "data_sources_present": sources_present,
         "contains_simulated_data": contains_sim,
-        "simulator_state": {
-            "running": False,
-            "speed": 1,
-            "max_docs": settings.SIMULATOR_MAX_DOCS,
-        },
+        "simulator_state": simulator_manager.get_state(),
     }
 
 
