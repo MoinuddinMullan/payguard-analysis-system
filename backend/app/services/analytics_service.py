@@ -91,8 +91,11 @@ def _summarize_window(db: Database, match: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _alert_count_in_window(db: Database, start_utc: datetime, end_utc: datetime) -> int:
-    return int(db["fraud_alerts"].count_documents({"created_at": {"$gte": start_utc, "$lte": end_utc}}))
+def _alert_count_in_window(db: Database, start_utc: datetime, end_utc: datetime, company_id: str | None = None) -> int:
+    match: dict[str, Any] = {"created_at": {"$gte": start_utc, "$lte": end_utc}}
+    if company_id:
+        match["company_id"] = company_id
+    return int(db["fraud_alerts"].count_documents(match))
 
 
 def _risk_band_for_score(score: int | None, risk_cfg: dict[str, Any]) -> str:
@@ -115,8 +118,8 @@ def get_overview_analytics(db: Database, filters: CommonFilters, current_user: d
 
     curr = _summarize_window(db, curr_match)
     prev = _summarize_window(db, prev_match)
-    curr_alerts = _alert_count_in_window(db, filters.start_utc, filters.end_utc)
-    prev_alerts = _alert_count_in_window(db, filters.prev_start_utc, filters.prev_end_utc)
+    curr_alerts = _alert_count_in_window(db, filters.start_utc, filters.end_utc, filters.company_id)
+    prev_alerts = _alert_count_in_window(db, filters.prev_start_utc, filters.prev_end_utc, filters.company_id)
 
     # Volume over time (IST)
     fmt = "%Y-%m-%d %H:00" if filters.range_key == "today" else "%Y-%m-%d"
@@ -985,7 +988,7 @@ def get_customer_profile(db: Database, customer_id: str, filters: CommonFilters)
     open_cases = [
         serialize_doc(c)
         for c in db["investigation_cases"].find(
-            {"transaction_id": {"$in": txn_ids}, "status": {"$in": [CaseStatus.OPEN.value, CaseStatus.UNDER_REVIEW.value]}}
+            {"transaction_id": {"$in": txn_ids}, "status": {"$in": [CaseStatus.OPEN.value, CaseStatus.UNDER_REVIEW.value]}, **({"company_id": filters.company_id} if filters.company_id else {})}
         )
     ]
 
@@ -1039,7 +1042,8 @@ def get_merchant_analytics(
     delta_pp = float(ef_cfg.get("delta_pp", 2.0))
 
     curr_match = build_transaction_match(filters, settings_doc, include_time=True, prev_period=False)
-    total_merchants = int(db["merchants"].count_documents({}))
+    merchant_scope: dict[str, Any] = {"company_id": filters.company_id} if filters.company_id else {}
+    total_merchants = int(db["merchants"].count_documents(merchant_scope))
 
     # Category baselines in current window
     cat_rows = list(
@@ -1080,7 +1084,7 @@ def get_merchant_analytics(
     alerted_txn_ids = set(
         a["transaction_id"]
         for a in db["fraud_alerts"].find(
-            {"created_at": {"$gte": filters.start_utc, "$lte": filters.end_utc}},
+            {"created_at": {"$gte": filters.start_utc, "$lte": filters.end_utc}, **({"company_id": filters.company_id} if filters.company_id else {})},
             {"transaction_id": 1},
         )
     )
@@ -1214,7 +1218,10 @@ def get_merchant_detail(db: Database, merchant_id: str, filters: CommonFilters) 
     )
     txns = list(db["transactions"].find(match).sort("transaction_time", 1))
     if not txns:
-        m_doc = db["merchants"].find_one({"merchant_id": merchant_id})
+        merchant_match: dict[str, Any] = {"merchant_id": merchant_id}
+        if filters.company_id:
+            merchant_match["company_id"] = filters.company_id
+        m_doc = db["merchants"].find_one(merchant_match)
         if not m_doc:
             raise NotFoundError(f"Merchant {merchant_id} not found.")
         return {
@@ -1250,7 +1257,10 @@ def get_merchant_detail(db: Database, merchant_id: str, filters: CommonFilters) 
         if (t.get("latest_prediction") or {}).get("risk_score") is not None:
             scored += 1
 
-    alerted = db["fraud_alerts"].count_documents({"transaction_id": {"$in": txn_ids}})
+    alerted_match: dict[str, Any] = {"transaction_id": {"$in": txn_ids}}
+    if filters.company_id:
+        alerted_match["company_id"] = filters.company_id
+    alerted = db["fraud_alerts"].count_documents(alerted_match)
     return {
         "merchant": {
             "merchant_id": merchant_id,
@@ -1273,7 +1283,9 @@ def get_fraud_analytics(db: Database, filters: CommonFilters) -> dict[str, Any]:
     curr_match = build_transaction_match(filters, settings_doc, include_time=True, prev_period=False)
 
     total_vol = int(db["transactions"].count_documents(curr_match))
-    alert_match = {"created_at": {"$gte": filters.start_utc, "$lte": filters.end_utc}}
+    alert_match: dict[str, Any] = {"created_at": {"$gte": filters.start_utc, "$lte": filters.end_utc}}
+    if filters.company_id:
+        alert_match["company_id"] = filters.company_id
     alerts = list(db["fraud_alerts"].find(alert_match))
     flagged_count = len(alerts)
 
@@ -1304,12 +1316,15 @@ def get_fraud_analytics(db: Database, filters: CommonFilters) -> dict[str, Any]:
 
     # Confirmed fraud cases = human dispositions ONLY (D-06)
     confirmed_cases = int(
-        db["investigation_cases"].count_documents({"disposition": Disposition.CONFIRMED_FRAUD.value})
-    )
-    pending_cases = list(
-        db["investigation_cases"].find(
-            {"status": {"$in": [CaseStatus.OPEN.value, CaseStatus.UNDER_REVIEW.value]}}
+        db["investigation_cases"].count_documents(
+            {"disposition": Disposition.CONFIRMED_FRAUD.value, **({"company_id": filters.company_id} if filters.company_id else {})}
         )
+    )
+    pending_match: dict[str, Any] = {"status": {"$in": [CaseStatus.OPEN.value, CaseStatus.UNDER_REVIEW.value]}}
+    if filters.company_id:
+        pending_match["company_id"] = filters.company_id
+    pending_cases = list(
+        db["investigation_cases"].find(pending_match)
     )
     now = utc_now()
     breaching_sla = sum(
@@ -1342,8 +1357,11 @@ def get_fraud_analytics(db: Database, filters: CommonFilters) -> dict[str, Any]:
     by_method: dict[str, int] = {}
     by_category: dict[str, int] = {}
     if alert_txn_ids:
+        txn_match: dict[str, Any] = {"transaction_id": {"$in": alert_txn_ids}}
+        if filters.company_id:
+            txn_match["company_id"] = filters.company_id
         for t in db["transactions"].find(
-            {"transaction_id": {"$in": alert_txn_ids}},
+            txn_match,
             {"payment_method": 1, "merchant_category": 1},
         ):
             pm = t.get("payment_method") or "UNKNOWN"
@@ -1353,8 +1371,13 @@ def get_fraud_analytics(db: Database, filters: CommonFilters) -> dict[str, Any]:
 
     # Anomaly score histogram (10 bins, separate from supervised probability)
     bins = [{"bin": f"{i/10:.1f}–{(i+1)/10:.1f}", "count": 0} for i in range(10)]
+    pred_match: dict[str, Any] = {"prediction_type": "unsupervised_anomaly", "anomaly_score": {"$ne": None}}
+    split_match: dict[str, Any] = {}
+    if filters.company_id:
+        pred_match["company_id"] = filters.company_id
+        split_match["company_id"] = filters.company_id
     anom_preds = db["fraud_predictions"].find(
-        {"prediction_type": "unsupervised_anomaly", "anomaly_score": {"$ne": None}},
+        pred_match,
         {"anomaly_score": 1, "eval_split": 1},
     )
     for p in anom_preds:
@@ -1364,7 +1387,7 @@ def get_fraud_analytics(db: Database, filters: CommonFilters) -> dict[str, Any]:
 
     # Split disclosure (D-27)
     split_counts: dict[str, int] = {}
-    for p in db["fraud_predictions"].find({}, {"eval_split": 1}):
+    for p in db["fraud_predictions"].find(split_match, {"eval_split": 1}):
         sp = p.get("eval_split") or "live"
         split_counts[sp] = split_counts.get(sp, 0) + 1
 

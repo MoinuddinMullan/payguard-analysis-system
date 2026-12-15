@@ -33,7 +33,7 @@ from app.utils.timeutils import parse_ist_date_bounds, to_iso_z, to_ist_display,
 UTC = timezone.utc
 
 
-def _resolve_report_filters(db: Database, date_range: dict[str, Any] | None, filters_in: dict[str, Any] | None) -> CommonFilters:
+def _resolve_report_filters(db: Database, date_range: dict[str, Any] | None, filters_in: dict[str, Any] | None, company_id: str | None = None) -> CommonFilters:
     settings_doc = ensure_default_settings(db)
     dr = date_range or {}
     flt = filters_in or {}
@@ -77,6 +77,7 @@ def _resolve_report_filters(db: Database, date_range: dict[str, Any] | None, fil
         risk_level=None,
         data_source=None,
         model=None,
+        company_id=company_id,
     )
 
 
@@ -84,6 +85,7 @@ def _compute_common_findings(
     db: Database,
     docs: list[dict[str, Any]],
     settings_doc: dict[str, Any],
+    company_id: str | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     rep_cfg = settings_doc.get("reports", {})
     retry_rate = float(rep_cfg.get("retry_recovery_rate", 0.30))
@@ -102,9 +104,10 @@ def _compute_common_findings(
     recoverable_scenario = round(recoverable_base * retry_rate, 2)
 
     txn_map = {d["transaction_id"]: d for d in docs if d.get("transaction_id")}
-    open_alerts = list(
-        db["fraud_alerts"].find({"status": {"$in": ["OPEN", "UNDER_REVIEW"]}}, {"transaction_id": 1})
-    )
+    alert_match: dict[str, Any] = {"status": {"$in": ["OPEN", "UNDER_REVIEW"]}}
+    if company_id:
+        alert_match["company_id"] = company_id
+    open_alerts = list(db["fraud_alerts"].find(alert_match, {"transaction_id": 1}))
     alert_exposure = round(
         sum(
             float((txn_map.get(a["transaction_id"]) or {}).get("transaction_amount") or 0.0)
@@ -113,13 +116,17 @@ def _compute_common_findings(
         2,
     )
 
-    confirmed_cases = list(
-        db["investigation_cases"].find({"disposition": Disposition.CONFIRMED_FRAUD.value}, {"transaction_id": 1})
-    )
+    case_match: dict[str, Any] = {"disposition": Disposition.CONFIRMED_FRAUD.value}
+    if company_id:
+        case_match["company_id"] = company_id
+    confirmed_cases = list(db["investigation_cases"].find(case_match, {"transaction_id": 1}))
     confirmed_ids = [c["transaction_id"] for c in confirmed_cases]
     confirmed_value = 0.0
     if confirmed_ids:
-        for t in db["transactions"].find({"transaction_id": {"$in": confirmed_ids}}, {"transaction_amount": 1}):
+        txn_match: dict[str, Any] = {"transaction_id": {"$in": confirmed_ids}}
+        if company_id:
+            txn_match["company_id"] = company_id
+        for t in db["transactions"].find(txn_match, {"transaction_amount": 1}):
             confirmed_value += float(t.get("transaction_amount") or 0.0)
     confirmed_value = round(confirmed_value, 2)
 
@@ -178,7 +185,7 @@ def _build_report_payload(
         sources_summary[src] = sources_summary.get(src, 0) + 1
     contains_sim = any(s in (DataSource.SYNTHETIC_DEMO.value, DataSource.SIMULATOR.value) for s in sources_summary)
 
-    findings, assumptions = _compute_common_findings(db, docs, settings_doc)
+    findings, assumptions = _compute_common_findings(db, docs, settings_doc, filters.company_id)
 
     # Insight-based recommended actions
     fail_data = analytics_service.get_failure_analytics(db, filters)
@@ -514,6 +521,7 @@ def _render_pdf_report(report_doc: dict[str, Any], out_path: Path) -> bytes:
 def generate_report(
     db: Database,
     *,
+    company_id: str | None = None,
     report_type: str,
     title: str | None,
     date_range: dict[str, Any] | None,
@@ -529,7 +537,7 @@ def generate_report(
             [{"field": "report_type", "message": f"Allowed: {[r.value for r in ReportType]}"}],
         )
 
-    filters = _resolve_report_filters(db, date_range, filters_in)
+    filters = _resolve_report_filters(db, date_range, filters_in, company_id)
     payload, sources_summary, contains_sim = _build_report_payload(
         db,
         report_type=report_type,
@@ -540,6 +548,7 @@ def generate_report(
     report_id = next_id(db, "RPT")
     now = utc_now()
     report_doc = {
+        "company_id": company_id,
         "report_id": report_id,
         "report_type": report_type,
         "title": (title or report_type.replace("_", " ").title()).strip(),
@@ -587,14 +596,18 @@ def generate_report(
     return out
 
 
-def list_reports(db: Database, *, page: int = 1, page_size: int = 25) -> dict[str, Any]:
-    total = int(db["reports"].count_documents({}))
-    docs = db["reports"].find({}).sort("generated_at", DESCENDING).skip((page - 1) * page_size).limit(page_size)
+def list_reports(db: Database, *, page: int = 1, page_size: int = 25, company_id: str | None = None) -> dict[str, Any]:
+    match = {"company_id": company_id} if company_id else {}
+    total = int(db["reports"].count_documents(match))
+    docs = db["reports"].find(match).sort("generated_at", DESCENDING).skip((page - 1) * page_size).limit(page_size)
     return paginated_response([serialize_doc(d) for d in docs], page, page_size, total)
 
 
-def get_report(db: Database, report_id: str) -> dict[str, Any]:
-    doc = db["reports"].find_one({"report_id": report_id})
+def get_report(db: Database, report_id: str, *, company_id: str | None = None) -> dict[str, Any]:
+    match: dict[str, Any] = {"report_id": report_id}
+    if company_id:
+        match["company_id"] = company_id
+    doc = db["reports"].find_one(match)
     if not doc:
         raise NotFoundError("Report not found.")
     out = serialize_doc(doc)
@@ -605,6 +618,7 @@ def get_report(db: Database, report_id: str) -> dict[str, Any]:
 def download_report_bytes(
     db: Database,
     *,
+    company_id: str | None = None,
     report_id: str,
     fmt: str,
     current_user: dict[str, Any],
@@ -615,7 +629,10 @@ def download_report_bytes(
     fmt_clean = fmt.strip().lower()
     if fmt_clean not in ("csv", "pdf"):
         raise ValidationAppError("format must be 'csv' or 'pdf'.", [{"field": "format", "message": "Allowed: csv, pdf"}])
-    doc = db["reports"].find_one({"report_id": report_id})
+    match: dict[str, Any] = {"report_id": report_id}
+    if company_id:
+        match["company_id"] = company_id
+    doc = db["reports"].find_one(match)
     if not doc:
         raise NotFoundError("Report not found.")
 

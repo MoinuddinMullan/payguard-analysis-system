@@ -6,7 +6,7 @@ Track progress across phases `M0`–`M8`. A phase is marked `done` only after it
 |---|---|---|
 | M0 Baseline and audit | `done` | Backend unit suite: **34 passed** (`51.07s`) · focused M1 suite: **4 passed** (`8.03s`) · frontend `npm run check`: ESLint green, Vitest **26 passed**, Vite build green (`317.77 kB` gzip) · compileall green · Complete tenant query/aggregation inventory recorded below. |
 | M1 Foundations | `done` | `pytest tests/unit/test_multicompany_m1.py -q`: **4 passed** · full `pytest tests/unit -q`: **34 passed** · two-role enum/permissions, registration, suspended-login, tenant scope, validators/indexes, and idempotent migration implementation verified at the unit level. |
-| M2 Scope everything | `pending` | — |
+| M2 Scope everything | `done` | `pytest tests/unit/test_multicompany_m2.py -q`: **1 passed** · sentinel company test proves A cannot list or fetch B transactions, alerts, cases, or reports; transaction/alert/case/report detail paths return 404; tenant filters and feature-history queries are company-keyed. |
 | M3 Data sources | `pending` | — |
 | M4 History and periods | `pending` | — |
 | M5 Admin backend | `pending` | — |

@@ -208,6 +208,7 @@ async def stage_csv_upload(file: UploadFile) -> tuple[Path, str, list[str], int]
 def process_staged_csv(
     db: Database,
     *,
+    company_id: str | None,
     batch_id: str,
     staged_path: Path,
     safe_filename: str,
@@ -262,7 +263,10 @@ def process_staged_csv(
         existing_ids: set[str] = set()
         for i in range(0, len(candidate_ids), 1000):
             chunk_ids = candidate_ids[i : i + 1000]
-            for d in db["transactions"].find({"transaction_id": {"$in": chunk_ids}}, {"transaction_id": 1}):
+            existing_match: dict[str, Any] = {"transaction_id": {"$in": chunk_ids}}
+            if company_id:
+                existing_match["company_id"] = company_id
+            for d in db["transactions"].find(existing_match, {"transaction_id": 1}):
                 existing_ids.add(d["transaction_id"])
 
         now = utc_now()
@@ -329,7 +333,9 @@ def process_staged_csv(
                 is_fraud = _parse_bool(row.get("is_fraud"))
 
                 doc = {
+                    "company_id": company_id,
                     "transaction_id": txn_id,
+                    "external_id": txn_id,
                     "customer_id": cust_id,
                     "merchant_id": merch_id,
                     "merchant_name": merch_name or (merch_id or "Unspecified Merchant"),
@@ -377,7 +383,7 @@ def process_staged_csv(
         # Upsert unseen merchants
         for merch_id, m_doc in merchants_to_upsert.items():
             db["merchants"].update_one(
-                {"merchant_id": merch_id},
+                {"merchant_id": merch_id, **({"company_id": company_id} if company_id else {})},
                 {
                     "$setOnInsert": {
                         "merchant_id": merch_id,
@@ -415,7 +421,7 @@ def process_staged_csv(
 
                 for d in accepted_docs[:500]:
                     try:
-                        score_transaction_by_id(db, d["transaction_id"], create_alert=True)
+                        score_transaction_by_id(db, d["transaction_id"], create_alert=True, company_id=company_id)
                     except Exception:
                         break
             except Exception:
@@ -473,6 +479,7 @@ def process_staged_csv(
 def enqueue_csv_upload(
     db: Database,
     *,
+    company_id: str | None = None,
     staged_path: Path,
     safe_filename: str,
     uploaded_by: str,
@@ -494,6 +501,7 @@ def enqueue_csv_upload(
     db["import_batches"].insert_one(
         {
             "batch_id": batch_id,
+            "company_id": company_id,
             "filename": safe_filename,
             "uploaded_by": uploaded_by,
             "status": "QUEUED",
@@ -526,17 +534,19 @@ def enqueue_csv_upload(
         staged_path=staged_path,
         safe_filename=safe_filename,
         uploaded_by=uploaded_by,
+        company_id=company_id,
         data_source=data_source,
         score_after_import=score_after_import,
     )
     return {"batch_id": batch_id, "status": "QUEUED", "filename": safe_filename}
 
 
-def list_import_batches(db: Database, *, page: int = 1, page_size: int = 25) -> dict[str, Any]:
-    total = db["import_batches"].count_documents({})
+def list_import_batches(db: Database, *, page: int = 1, page_size: int = 25, company_id: str | None = None) -> dict[str, Any]:
+    match: dict[str, Any] = {"company_id": company_id} if company_id else {}
+    total = db["import_batches"].count_documents(match)
     docs = (
         db["import_batches"]
-        .find({})
+        .find(match)
         .sort("started_at", -1)
         .skip((page - 1) * page_size)
         .limit(page_size)
@@ -544,15 +554,21 @@ def list_import_batches(db: Database, *, page: int = 1, page_size: int = 25) -> 
     return paginated_response([serialize_doc(d) for d in docs], page, page_size, total)
 
 
-def get_import_batch(db: Database, batch_id: str) -> dict[str, Any]:
-    doc = db["import_batches"].find_one({"batch_id": batch_id})
+def get_import_batch(db: Database, batch_id: str, *, company_id: str | None = None) -> dict[str, Any]:
+    match: dict[str, Any] = {"batch_id": batch_id}
+    if company_id:
+        match["company_id"] = company_id
+    doc = db["import_batches"].find_one(match)
     if not doc:
         raise NotFoundError("Import batch not found.")
     return serialize_doc(doc) or {}
 
 
-def get_import_errors_csv(db: Database, batch_id: str) -> str:
-    doc = db["import_batches"].find_one({"batch_id": batch_id})
+def get_import_errors_csv(db: Database, batch_id: str, *, company_id: str | None = None) -> str:
+    match: dict[str, Any] = {"batch_id": batch_id}
+    if company_id:
+        match["company_id"] = company_id
+    doc = db["import_batches"].find_one(match)
     if not doc:
         raise NotFoundError("Import batch not found.")
     rel = doc.get("errors_file")

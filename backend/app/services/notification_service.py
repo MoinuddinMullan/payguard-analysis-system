@@ -93,8 +93,18 @@ def notify(
     return created
 
 
-def evaluate_failure_spike(db: Database) -> dict[str, Any]:
+def evaluate_failure_spike(db: Database, company_id: str | None = None) -> dict[str, Any]:
     """Check recent window failure rate against app_settings.failure_spike with cooldown."""
+    if company_id is None:
+        company_ids = sorted(
+            str(cid)
+            for cid in db["users"].distinct("company_id", {"company_id": {"$ne": None}})
+            if cid
+        )
+        results = [evaluate_failure_spike(db, cid) for cid in company_ids]
+        triggered = [r for r in results if r.get("triggered")]
+        return {"triggered": bool(triggered), "companies_evaluated": len(results), "results": triggered}
+
     settings_doc = ensure_default_settings(db)
     cfg = settings_doc.get("failure_spike", {})
     win_min = int(cfg.get("window_minutes", 30))
@@ -106,7 +116,7 @@ def evaluate_failure_spike(db: Database) -> dict[str, Any]:
     since = now - timedelta(minutes=win_min)
     docs = list(
         db["transactions"].find(
-            {"transaction_time": {"$gte": since, "$lte": now}},
+            {"company_id": company_id, "transaction_time": {"$gte": since, "$lte": now}},
             {"transaction_status": 1, "provider_name": 1},
         )
     )
@@ -121,7 +131,7 @@ def evaluate_failure_spike(db: Database) -> dict[str, Any]:
 
     # Cooldown bucket prevents repeat notifications within cooldown_minutes
     bucket = int(now.timestamp() // max(60, cooldown_min * 60))
-    dedupe = f"failure_spike:{bucket}"
+    dedupe = f"failure_spike:{company_id}:{bucket}"
     created = notify(
         db,
         category=NotificationCategory.FAILURE_SPIKE.value,
@@ -136,6 +146,7 @@ def evaluate_failure_spike(db: Database) -> dict[str, Any]:
         deep_link="/payment-analytics",
         dedupe_key=dedupe,
         roles=[Role.ADMIN.value],
+        company_id=company_id,
     )
     return {"triggered": True, "failure_rate": round(rate, 2), "notifications_created": created}
 

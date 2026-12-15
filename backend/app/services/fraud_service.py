@@ -309,6 +309,7 @@ def score_transaction_by_id(
     db: Database,
     transaction_id: str,
     *,
+    company_id: str | None = None,
     model_id: str | None = "active",
     force: bool = False,
     create_alert: bool = True,
@@ -318,7 +319,10 @@ def score_transaction_by_id(
     user_agent: str | None = None,
     request_id: str | None = None,
 ) -> dict[str, Any]:
-    txn_doc = db["transactions"].find_one({"transaction_id": transaction_id})
+    txn_match: dict[str, Any] = {"transaction_id": transaction_id}
+    if company_id:
+        txn_match["company_id"] = company_id
+    txn_doc = db["transactions"].find_one(txn_match)
     if not txn_doc:
         raise NotFoundError(f"Transaction {transaction_id} not found.")
 
@@ -418,6 +422,7 @@ def _build_alert_filter(
 def list_alerts(
     db: Database,
     *,
+    company_id: str | None = None,
     severity: list[str] | None = None,
     model: str | None = None,
     status: list[str] | None = None,
@@ -437,6 +442,8 @@ def list_alerts(
         date_to=date_to,
         search=search,
     )
+    if company_id:
+        filt = {"company_id": company_id, **filt} if not filt else {"$and": [{"company_id": company_id}, filt]}
     total = int(db["fraud_alerts"].count_documents(filt))
     docs = list(
         db["fraud_alerts"]
@@ -478,8 +485,11 @@ def list_alerts(
     return paginated_response(items, page, page_size, total)
 
 
-def get_alert_detail(db: Database, alert_id: str) -> dict[str, Any]:
-    alert = db["fraud_alerts"].find_one({"alert_id": alert_id})
+def get_alert_detail(db: Database, alert_id: str, *, company_id: str | None = None) -> dict[str, Any]:
+    match: dict[str, Any] = {"alert_id": alert_id}
+    if company_id:
+        match["company_id"] = company_id
+    alert = db["fraud_alerts"].find_one(match)
     if not alert:
         raise NotFoundError(f"Alert {alert_id} not found.")
     txn = db["transactions"].find_one({"transaction_id": alert["transaction_id"]})
@@ -501,7 +511,10 @@ def get_alert_detail(db: Database, alert_id: str) -> dict[str, Any]:
 
 
 def export_alerts_csv(db: Database, **filter_kwargs: Any) -> str:
+    company_id = filter_kwargs.pop("company_id", None)
     filt = _build_alert_filter(**filter_kwargs)
+    if company_id:
+        filt = {"company_id": company_id, **filt} if not filt else {"$and": [{"company_id": company_id}, filt]}
     docs = list(db["fraud_alerts"].find(filt).sort("created_at", DESCENDING).limit(50000))
     txn_ids = [d["transaction_id"] for d in docs]
     txn_map = {

@@ -151,9 +151,12 @@ def list_transactions(
     return resp
 
 
-def get_transaction_detail(db: Database, transaction_id: str) -> dict[str, Any]:
+def get_transaction_detail(db: Database, transaction_id: str, *, company_id: str | None = None) -> dict[str, Any]:
     """Return full transaction + stored-timestamp timeline + predictions + alert + case (§6.4.5)."""
-    doc = db["transactions"].find_one({"transaction_id": transaction_id})
+    match: dict[str, Any] = {"transaction_id": transaction_id}
+    if company_id:
+        match["company_id"] = company_id
+    doc = db["transactions"].find_one(match)
     if not doc:
         raise NotFoundError("Transaction not found.")
 
@@ -293,6 +296,7 @@ def ingest_single_transaction(
     user_agent: str | None = None,
     request_id: str | None = None,
 ) -> dict[str, Any]:
+    company_id = actor.get("company_id")
     for key in payload:
         if CARD_DATA_FIELDS.match(str(key).strip()):
             raise ValidationAppError(
@@ -301,7 +305,10 @@ def ingest_single_transaction(
             )
 
     txn_id = str(payload["transaction_id"]).strip()
-    if db["transactions"].find_one({"transaction_id": txn_id}, {"_id": 1}):
+    txn_match: dict[str, Any] = {"transaction_id": txn_id}
+    if company_id:
+        txn_match["company_id"] = company_id
+    if db["transactions"].find_one(txn_match, {"_id": 1}):
         raise ConflictError(f"Transaction {txn_id} already exists.")
 
     method_raw = str(payload["payment_method"]).strip().lower()
@@ -343,7 +350,9 @@ def ingest_single_transaction(
         failure_reason = re.sub(r"\s+", "_", str(payload["failure_reason"]).strip().upper())[:64]
 
     doc = {
+        "company_id": company_id,
         "transaction_id": txn_id,
+        "external_id": payload.get("external_id") or txn_id,
         "customer_id": str(payload["customer_id"]).strip(),
         "merchant_id": payload.get("merchant_id"),
         "merchant_name": payload.get("merchant_name") or payload.get("merchant_id") or "Ingested Merchant",
@@ -375,7 +384,7 @@ def ingest_single_transaction(
 
     if doc["merchant_id"] and doc["merchant_name"]:
         db["merchants"].update_one(
-            {"merchant_id": doc["merchant_id"]},
+            {"merchant_id": doc["merchant_id"], **({"company_id": company_id} if company_id else {})},
             {
                 "$setOnInsert": {
                     "merchant_id": doc["merchant_id"],
@@ -394,7 +403,7 @@ def ingest_single_transaction(
     try:
         from app.services.fraud_service import score_transaction_by_id
 
-        score_transaction_by_id(db, txn_id, create_alert=True)
+        score_transaction_by_id(db, txn_id, create_alert=True, company_id=company_id)
     except Exception:
         pass
 
@@ -409,12 +418,13 @@ def ingest_single_transaction(
         user_agent=user_agent,
         request_id=request_id,
     )
-    return get_transaction_detail(db, txn_id)
+    return get_transaction_detail(db, txn_id, company_id=company_id)
 
 
 def import_transactions_csv_sync(
     db: Database,
     *,
+    company_id: str | None = None,
     content: bytes,
     filename: str,
     uploaded_by: str,
@@ -432,6 +442,7 @@ def import_transactions_csv_sync(
     batch_id = next_id(db, "IMP")
     res = process_staged_csv(
         db,
+        company_id=company_id,
         batch_id=batch_id,
         staged_path=tmp_path,
         safe_filename=filename,

@@ -130,6 +130,7 @@ def ensure_case_for_alert(
 def create_case(
     db: Database,
     *,
+    company_id: str | None = None,
     alert_id: str | None = None,
     transaction_id: str | None = None,
     priority: str | None = None,
@@ -141,14 +142,23 @@ def create_case(
 
     alert_doc = None
     if alert_id:
-        alert_doc = db["fraud_alerts"].find_one({"alert_id": alert_id})
+        alert_match: dict[str, Any] = {"alert_id": alert_id}
+        if company_id:
+            alert_match["company_id"] = company_id
+        alert_doc = db["fraud_alerts"].find_one(alert_match)
         if not alert_doc:
             raise NotFoundError(f"Alert {alert_id} not found.")
     elif transaction_id:
-        txn = db["transactions"].find_one({"transaction_id": transaction_id})
+        txn_match: dict[str, Any] = {"transaction_id": transaction_id}
+        if company_id:
+            txn_match["company_id"] = company_id
+        txn = db["transactions"].find_one(txn_match)
         if not txn:
             raise NotFoundError(f"Transaction {transaction_id} not found.")
-        alert_doc = db["fraud_alerts"].find_one({"transaction_id": transaction_id})
+        effective_company_id = company_id or txn.get("company_id")
+        alert_doc = db["fraud_alerts"].find_one(
+            {"transaction_id": transaction_id, **({"company_id": effective_company_id} if effective_company_id else {})}
+        )
         if not alert_doc:
             lp = txn.get("latest_prediction") or {}
             risk_score = lp.get("risk_score")
@@ -163,6 +173,7 @@ def create_case(
             now = utc_now()
             new_alert_id = next_id(db, "ALT")
             alert_doc = {
+                "company_id": effective_company_id,
                 "alert_id": new_alert_id,
                 "transaction_id": transaction_id,
                 "prediction_id": ObjectId(lp["prediction_id"]) if lp.get("prediction_id") else None,
@@ -207,6 +218,7 @@ def create_case(
 def list_cases(
     db: Database,
     *,
+    company_id: str | None = None,
     view: str | None = None,
     status: str | None = None,
     priority: str | None = None,
@@ -217,6 +229,8 @@ def list_cases(
     page_size: int = 25,
 ) -> dict[str, Any]:
     clauses: list[dict[str, Any]] = []
+    if company_id:
+        clauses.append({"company_id": company_id})
     if view == "all_open":
         clauses.append({"status": {"$in": [CaseStatus.OPEN.value, CaseStatus.UNDER_REVIEW.value]}})
     elif view == "under_review":
@@ -250,7 +264,7 @@ def list_cases(
     total = int(db["investigation_cases"].count_documents(filt))
     open_count = int(
         db["investigation_cases"].count_documents(
-            {"status": {"$in": [CaseStatus.OPEN.value, CaseStatus.UNDER_REVIEW.value]}}
+            {"status": {"$in": [CaseStatus.OPEN.value, CaseStatus.UNDER_REVIEW.value]}, **({"company_id": company_id} if company_id else {})}
         )
     )
 
@@ -292,8 +306,11 @@ def list_cases(
     return resp
 
 
-def get_case_detail(db: Database, case_id: str) -> dict[str, Any]:
-    case = db["investigation_cases"].find_one({"case_id": case_id})
+def get_case_detail(db: Database, case_id: str, *, company_id: str | None = None) -> dict[str, Any]:
+    match: dict[str, Any] = {"case_id": case_id}
+    if company_id:
+        match["company_id"] = company_id
+    case = db["investigation_cases"].find_one(match)
     if not case:
         raise NotFoundError(f"Investigation case {case_id} not found.")
     txn = db["transactions"].find_one({"transaction_id": case["transaction_id"]})
@@ -377,6 +394,7 @@ def get_case_detail(db: Database, case_id: str) -> dict[str, Any]:
 def update_case(
     db: Database,
     *,
+    company_id: str | None = None,
     case_id: str,
     payload: dict[str, Any],
     actor: dict[str, Any],
@@ -384,7 +402,10 @@ def update_case(
     user_agent: str | None = None,
     request_id: str | None = None,
 ) -> dict[str, Any]:
-    case = db["investigation_cases"].find_one({"case_id": case_id})
+    case_match: dict[str, Any] = {"case_id": case_id}
+    if company_id:
+        case_match["company_id"] = company_id
+    case = db["investigation_cases"].find_one(case_match)
     if not case:
         raise NotFoundError("Investigation case not found.")
 
@@ -585,6 +606,7 @@ def update_case(
 def add_case_note(
     db: Database,
     *,
+    company_id: str | None = None,
     case_id: str,
     note_text: str,
     actor: dict[str, Any],
@@ -595,7 +617,10 @@ def add_case_note(
     cleaned = note_text.strip()
     if not cleaned or len(cleaned) > 2000:
         raise ValidationAppError("Note must be 1–2000 characters.", [{"field": "note", "message": "Length 1–2000 required"}])
-    case = db["investigation_cases"].find_one({"case_id": case_id})
+    case_match: dict[str, Any] = {"case_id": case_id}
+    if company_id:
+        case_match["company_id"] = company_id
+    case = db["investigation_cases"].find_one(case_match)
     if not case:
         raise NotFoundError("Investigation case not found.")
     notes = list(case.get("notes", []))

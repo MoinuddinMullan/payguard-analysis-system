@@ -10,6 +10,7 @@ from pymongo.database import Database
 from app.database.mongodb import get_db
 from app.schemas.settings import AuditLogListResponse
 from app.security.permissions import has_permission, require_any_permission
+from app.security.tenant import TenantScope, get_tenant_scope
 from app.services import audit_service
 
 router = APIRouter(prefix="/audit-logs", tags=["audit"])
@@ -21,6 +22,7 @@ def get_audit_logs(
     entity_type: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    scope: TenantScope = Depends(get_tenant_scope),
     current_user: dict[str, Any] = Depends(require_any_permission("audit:read_all", "audit:read_own")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
@@ -30,6 +32,7 @@ def get_audit_logs(
         actor_user_id_filter=actor_filter,
         action=action,
         entity_type=entity_type,
+        company_id_filter=scope.company_id,
         page=page,
         page_size=page_size,
     )

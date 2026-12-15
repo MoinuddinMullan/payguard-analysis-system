@@ -17,9 +17,10 @@ from app.schemas.transactions import (
 from app.security.auth import verify_ingest_api_key
 from app.security.permissions import require_permission
 from app.security.rate_limit import client_ip, limit_endpoint
+from app.security.tenant import TenantScope, get_tenant_scope
 from app.services import import_service, transaction_service
 from app.services.audit_service import log_audit
-from app.utils.filters import CommonFilters, get_common_filters, reject_nosql_operators
+from app.utils.filters import CommonFilters, get_common_filters, reject_nosql_operators, reject_client_company_id
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -34,6 +35,7 @@ def list_transactions(
     max_amount: float | None = Query(default=None, ge=0),
     customer_id: str | None = None,
     filters: CommonFilters = Depends(get_common_filters),
+    scope: TenantScope = Depends(get_tenant_scope),
     _current_user: dict[str, Any] = Depends(require_permission("transactions:read")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
@@ -101,12 +103,14 @@ async def upload_transactions(
     file: UploadFile,
     data_source: str = Form(default="imported"),
     score_after_import: bool = Form(default=False),
+    scope: TenantScope = Depends(get_tenant_scope),
     current_user: dict[str, Any] = Depends(require_permission("transactions:import")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
     staged_path, safe_name, _headers, _row_count = await import_service.stage_csv_upload(file)
     return import_service.enqueue_csv_upload(
         db,
+        company_id=scope.company_id,
         staged_path=staged_path,
         safe_filename=safe_name,
         uploaded_by=current_user["id"],
@@ -126,6 +130,7 @@ async def upload_transactions(
 async def import_transactions_sync_route(
     request: Request,
     file: UploadFile,
+    scope: TenantScope = Depends(get_tenant_scope),
     current_user: dict[str, Any] = Depends(require_permission("transactions:import")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
@@ -136,6 +141,7 @@ async def import_transactions_sync_route(
     content = await file.read()
     result = transaction_service.import_transactions_csv_sync(
         db,
+        company_id=scope.company_id,
         content=content,
         filename=file.filename,
         uploaded_by=current_user["id"],
@@ -158,28 +164,31 @@ async def import_transactions_sync_route(
 def list_imports(
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
+    scope: TenantScope = Depends(get_tenant_scope),
     _current_user: dict[str, Any] = Depends(require_permission("transactions:import")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    return import_service.list_import_batches(db, page=page, page_size=page_size)
+    return import_service.list_import_batches(db, page=page, page_size=page_size, company_id=scope.company_id)
 
 
 @router.get("/imports/{batch_id}")
 def get_import_batch(
     batch_id: str,
+    scope: TenantScope = Depends(get_tenant_scope),
     _current_user: dict[str, Any] = Depends(require_permission("transactions:import")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    return import_service.get_import_batch(db, batch_id)
+    return import_service.get_import_batch(db, batch_id, company_id=scope.company_id)
 
 
 @router.get("/imports/{batch_id}/errors.csv")
 def download_import_errors(
     batch_id: str,
+    scope: TenantScope = Depends(get_tenant_scope),
     _current_user: dict[str, Any] = Depends(require_permission("transactions:import")),
     db: Database = Depends(get_db),
 ) -> Response:
-    csv_text = import_service.get_import_errors_csv(db, batch_id)
+    csv_text = import_service.get_import_errors_csv(db, batch_id, company_id=scope.company_id)
     return Response(
         content=csv_text,
         media_type="text/csv",
@@ -199,6 +208,7 @@ def ingest_transaction(
 ) -> dict[str, Any]:
     data = payload.model_dump()
     reject_nosql_operators(data)
+    reject_client_company_id(data)
     return transaction_service.ingest_single_transaction(
         db,
         payload=data,
@@ -212,7 +222,8 @@ def ingest_transaction(
 @router.get("/{transaction_id}")
 def get_transaction(
     transaction_id: str,
+    scope: TenantScope = Depends(get_tenant_scope),
     _current_user: dict[str, Any] = Depends(require_permission("transactions:read")),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    return transaction_service.get_transaction_detail(db, transaction_id)
+    return transaction_service.get_transaction_detail(db, transaction_id, company_id=scope.company_id)

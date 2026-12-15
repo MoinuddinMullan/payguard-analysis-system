@@ -264,18 +264,21 @@ def batch_features(frame: pd.DataFrame) -> pd.DataFrame:
     for rec in records:
         cid = str(rec.get("customer_id") or "")
         mid = str(rec.get("merchant_id") or "")
+        company_id = str(rec.get("company_id") or "")
+        cust_key = (company_id, cid)
+        merch_key = (company_id, mid)
         now = _to_utc(rec["transaction_time"])
         cutoff_30d = now - timedelta(days=30)
 
         # Prune merchant 30d window strictly before `now`
-        mw = merch_windows.setdefault(mid, deque())
+        mw = merch_windows.setdefault(merch_key, deque())
         while mw and mw[0][0] < cutoff_30d:
             mw.popleft()
         prior_m = [item for item in mw if item[0] < now]
         m_total = len(prior_m)
         m_failed = sum(1 for _, is_f in prior_m if is_f)
 
-        prior_cust = cust_histories.get(cid, [])
+        prior_cust = cust_histories.get(cust_key, [])
         feats = compute_single_feature_row(
             txn=rec,
             prior_customer_rows=prior_cust,
@@ -285,7 +288,7 @@ def batch_features(frame: pd.DataFrame) -> pd.DataFrame:
         computed_rows.append(feats)
 
         # Append current transaction AFTER computing its features
-        cust_histories.setdefault(cid, []).append(
+        cust_histories.setdefault(cust_key, []).append(
             {
                 "transaction_time": now,
                 "transaction_amount": rec.get("transaction_amount"),
@@ -308,11 +311,15 @@ def online_features(db: Database, txn_doc: dict[str, Any]) -> pd.DataFrame:
     now = _to_utc(txn_doc["transaction_time"])
     cid = str(txn_doc.get("customer_id") or "")
     mid = txn_doc.get("merchant_id")
+    company_id = txn_doc.get("company_id")
+    cust_match: dict[str, Any] = {"customer_id": cid, "transaction_time": {"$lt": now}}
+    if company_id:
+        cust_match["company_id"] = company_id
 
     prior_cust = list(
         db["transactions"]
         .find(
-            {"customer_id": cid, "transaction_time": {"$lt": now}},
+            cust_match,
             {
                 "transaction_time": 1,
                 "transaction_amount": 1,
@@ -328,8 +335,11 @@ def online_features(db: Database, txn_doc: dict[str, Any]) -> pd.DataFrame:
     m_failed = 0
     if mid:
         cutoff_30d = now - timedelta(days=30)
+        merchant_match: dict[str, Any] = {"merchant_id": mid, "transaction_time": {"$gte": cutoff_30d, "$lt": now}}
+        if company_id:
+            merchant_match["company_id"] = company_id
         m_docs = db["transactions"].find(
-            {"merchant_id": mid, "transaction_time": {"$gte": cutoff_30d, "$lt": now}},
+            merchant_match,
             {"transaction_status": 1},
         )
         for m in m_docs:
