@@ -1,6 +1,6 @@
 # PayGuard build progress
 
-Last updated: 2026-12-15 22:51 IST
+Last updated: 2026-12-15 23:07 IST
 
 | Phase | Status | Gate evidence (commands → result) | Commit |
 |---|---|---|---|
@@ -23,6 +23,7 @@ Last updated: 2026-12-15 22:51 IST
 - Fixed the Fraud Detection JSX parse error and corrected the company risk notice's role reference in Investigation Center. `frontend/npm run check` → ESLint passed, 7 Vitest files / 26 tests passed, and Vite production build succeeded (with the existing large-chunk advisory).
 - Registration validation now catches passwords containing the normalized company name before submitting and displays backend validation details instead of the generic request error. `frontend/npm run check` → ESLint passed, 8 Vitest files / 28 tests passed, and Vite production build succeeded (with the existing large-chunk advisory).
 - Created `dataset/sample/synthetic_test_transactions_10000.csv` for company CSV-import testing; importer schema and all 10,000 rows validated, with 8,588 SUCCESS, 1,190 FAILED, 222 PENDING, 150 explicitly tagged unusual-pattern rows in the first 500, and no fraud labels. The raw synthetic dataset is intentionally not committed.
+- Created `dataset/sample/synthetic_test_transactions_shopify_10000.csv`; importer schema accepted all 10,000 unique rows (8,598 SUCCESS, 1,204 FAILED, 198 PENDING), including 150 explicitly tagged unusual-pattern rows in the first 500 and no fraud labels. The raw synthetic dataset is not committed.
 - Created the missing `admin` seed account with a generated one-time password and verified it against the stored password hash. Did not run the 30,000-row demo seed: all 30,000 fixed transaction IDs already exist among imported rows, and the TXN/MRC/CUST counters lag existing IDs; existing records were left unchanged.
 
 ## Deviations from spec/mockups (reference D-xx)
