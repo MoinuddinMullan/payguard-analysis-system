@@ -25,6 +25,19 @@ from app.utils.filters import CommonFilters, get_common_filters, reject_nosql_op
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 
+@router.get("/template.csv")
+def download_import_template() -> Response:
+    content = (
+        "payment_date,amount,status,payment_method,merchant,customer,payment_id\n"
+        "2026-03-01 10:30,1500.00,Success,UPI,Acme Store,CUST-0001,PAY-0001\n"
+    )
+    return Response(
+        content=content,
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="payguard-import-template.csv"'},
+    )
+
+
 @router.get("", response_model=TransactionListResponse)
 def list_transactions(
     page: int = Query(1, ge=1),

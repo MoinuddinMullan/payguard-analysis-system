@@ -8,6 +8,10 @@ export const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('payguard_token') || localStorage.getItem('payguard_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
+  const companyScope = localStorage.getItem('payguard_company_scope') || ''
+  if (companyScope) {
+    config.params = { ...(config.params || {}), company: companyScope }
+  }
   return config
 })
 

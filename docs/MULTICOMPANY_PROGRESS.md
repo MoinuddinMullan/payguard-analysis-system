@@ -7,10 +7,10 @@ Track progress across phases `M0`–`M8`. A phase is marked `done` only after it
 | M0 Baseline and audit | `done` | Backend unit suite: **34 passed** (`51.07s`) · focused M1 suite: **4 passed** (`8.03s`) · frontend `npm run check`: ESLint green, Vitest **26 passed**, Vite build green (`317.77 kB` gzip) · compileall green · Complete tenant query/aggregation inventory recorded below. |
 | M1 Foundations | `done` | `pytest tests/unit/test_multicompany_m1.py -q`: **4 passed** · full `pytest tests/unit -q`: **34 passed** · two-role enum/permissions, registration, suspended-login, tenant scope, validators/indexes, and idempotent migration implementation verified at the unit level. |
 | M2 Scope everything | `done` | `pytest tests/unit/test_multicompany_m2.py -q`: **1 passed** · sentinel company test proves A cannot list or fetch B transactions, alerts, cases, or reports; transaction/alert/case/report detail paths return 404; tenant filters and feature-history queries are company-keyed. |
-| M3 Data sources | `pending` | — |
-| M4 History and periods | `pending` | — |
-| M5 Admin backend | `pending` | — |
-| M6 Frontend | `pending` | — |
+| M3 Data sources | `done` | `pytest tests/unit/test_multicompany_m3.py -q`: **1 passed** · Razorpay SDK and gateway/credential modules, Fernet encryption round-trip, push-key ingest, per-company source stamping, CSV template/aliases, and re-upload behavior implemented. |
+| M4 History and periods | `done` | `pytest tests/unit/test_multicompany_m4.py -q`: **1 passed** · IST month-boundary history and `this_month`/`month`/unknown-range behavior verified. |
+| M5 Admin backend | `done` | `pytest tests/unit/test_multicompany_m5.py -q`: **1 passed** · company overview/list/detail, masked connections, pause/reactivate, reset-password, and push/gateway controls implemented. |
+| M6 Frontend | `done` | `npm run check`: ESLint green, Vitest **26 passed**, Vite build green (`320.64 kB` gzip) · routes/pages for register, My data, history, companies and company detail added. |
 | M7 Cleanup | `pending` | — |
 | M8 Full QA and docs | `pending` | — |
 

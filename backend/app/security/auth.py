@@ -154,20 +154,27 @@ def verify_ingest_api_key(
 ) -> dict[str, Any]:
     if not x_api_key:
         raise UnauthenticatedError("Missing X-API-Key header.")
-    settings_doc = db["app_settings"].find_one({"_id": "global"}) or {}
-    api_cfg = settings_doc.get("api_key") or {}
-    stored_hash = api_cfg.get("hash")
-    if not stored_hash:
-        raise UnauthenticatedError("Ingestion API key is not configured.")
-    presented_hash = hash_api_key(x_api_key.strip())
-    if not hmac.compare_digest(presented_hash, stored_hash):
+    raw_key = x_api_key.strip()
+    parts = raw_key.split("_", 2)
+    if len(parts) != 3 or parts[0] != "pg":
         raise UnauthenticatedError("Invalid API key.")
+    prefix = parts[1]
+    conn = db["company_connections"].find_one({"push_key_prefix": prefix})
+    if not conn or not conn.get("push_key_hash"):
+        raise UnauthenticatedError("Invalid API key.")
+    presented_hash = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+    if not hmac.compare_digest(presented_hash, str(conn["push_key_hash"])):
+        raise UnauthenticatedError("Invalid API key.")
+    company = db["users"].find_one({"company_id": conn["company_id"]}, {"status": 1, "is_active": 1})
+    if not company or company.get("status") == "suspended" or not company.get("is_active", True):
+        raise UnauthenticatedError("Company account is paused.")
     return {
         "id": "system:ingest",
-        "full_name": "Demo Ingestion API",
+        "full_name": "PayGuard Push Key",
         "role": "system",
-        "prefix": api_cfg.get("prefix"),
-        "last4": api_cfg.get("last4"),
+        "company_id": conn["company_id"],
+        "prefix": conn["push_key_prefix"],
+        "last4": conn["push_key_last4"],
     }
 
 

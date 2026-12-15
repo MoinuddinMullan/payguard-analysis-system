@@ -139,9 +139,10 @@ def test_notifications_dedupe_ownership_and_pdf_report_export(client: TestClient
         assert "DEMO / SIMULATED DATA NOTICE" in pdf_text
         assert "Fraud scores are risk indicators, not proof." in pdf_text
 
-        # Test ingestion API key rotation + ingest + old key invalid
-        rot1 = client.post("/api/settings/api-key/rotate", headers=admin_hdr).json()
-        key1 = rot1["api_key"]
+        # Test per-company push key ingest and disable
+        push1 = client.post("/api/connections/push-key", headers=comp_hdr)
+        assert push1.status_code == 200, push1.text
+        key1 = push1.json()["key"]
         ing_ok = client.post(
             "/api/transactions/ingest",
             headers={"X-API-Key": key1},
@@ -157,8 +158,8 @@ def test_notifications_dedupe_ownership_and_pdf_report_export(client: TestClient
         assert ing_ok.status_code == 200, ing_ok.text
         assert ing_ok.json()["transaction"]["transaction_id"] == "TXN-ING-1"
 
-        # Rotate again -> old key must fail (401)
-        client.post("/api/settings/api-key/rotate", headers=admin_hdr)
+        # Turn off key -> old key must fail (401)
+        assert client.post("/api/connections/push-key/off", headers=comp_hdr).status_code == 200
         ing_old = client.post(
             "/api/transactions/ingest",
             headers={"X-API-Key": key1},

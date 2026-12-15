@@ -48,7 +48,33 @@ def parse_ist_date_bounds(
     and date_to at 23:59:59.999999 IST.
     """
     now_ist = ist_now()
-    if range_key in (None, "30d", "7d", "90d", "today") and not (date_from or date_to):
+    if range_key == "this_month":
+        start_ist = datetime.combine(now_ist.date().replace(day=1), time.min, tzinfo=IST)
+        end_ist = now_ist
+    elif range_key == "last_month":
+        first_this = now_ist.date().replace(day=1)
+        end_date = first_this - timedelta(days=1)
+        start_ist = datetime.combine(end_date.replace(day=1), time.min, tzinfo=IST)
+        end_ist = datetime.combine(end_date, time.max, tzinfo=IST)
+    elif range_key == "ytd":
+        start_ist = datetime.combine(now_ist.date().replace(month=1, day=1), time.min, tzinfo=IST)
+        end_ist = now_ist
+    elif range_key == "all":
+        start_ist = datetime.combine(date(1970, 1, 1), time.min, tzinfo=IST)
+        end_ist = now_ist
+    elif range_key == "month" and date_from:
+        text = str(date_from)
+        try:
+            month_start = date.fromisoformat(text + "-01")
+        except Exception as exc:
+            raise ValueError("month must be YYYY-MM.") from exc
+        if month_start.month == 12:
+            next_month = month_start.replace(year=month_start.year + 1, month=1)
+        else:
+            next_month = month_start.replace(month=month_start.month + 1)
+        start_ist = datetime.combine(month_start, time.min, tzinfo=IST)
+        end_ist = datetime.combine(next_month - timedelta(days=1), time.max, tzinfo=IST)
+    elif range_key in (None, "30d", "7d", "90d", "today") and not (date_from or date_to):
         end_ist = now_ist
         if range_key == "today":
             start_ist = datetime.combine(now_ist.date(), time.min, tzinfo=IST)

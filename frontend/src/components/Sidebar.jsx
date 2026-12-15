@@ -20,6 +20,9 @@ export const NAV_GROUPS = [
     label: 'Everyday',
     items: [
       { path: '/overview', label: 'Home', Icon: ICONS.overview, permission: 'analytics:read' },
+      { path: '/companies', label: 'Companies', Icon: ICONS.customers, permission: 'companies:manage', roles: ['admin'] },
+      { path: '/my-data', label: 'My data', Icon: ICONS.transactions, permission: 'transactions:import', roles: ['company'] },
+      { path: '/history', label: 'Monthly history', Icon: ICONS.reports, permission: 'analytics:read', roles: ['company', 'admin'] },
       { path: '/transactions', label: 'Payments', Icon: ICONS.transactions, permission: 'transactions:read' },
       { path: '/payment-analytics', label: 'Why payments fail', Icon: ICONS.paymentAnalytics, permission: 'analytics:read' },
       { path: '/fraud-detection', label: 'Suspicious payments', Icon: ICONS.fraud, permission: 'fraud:read' },
@@ -70,7 +73,10 @@ export default function Sidebar({
 
   const visibleGroups = NAV_GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((item) => item.permission === 'authenticated' || auth?.can?.(item.permission)),
+    items: g.items.filter((item) =>
+      (!item.roles || item.roles.includes(auth?.user?.role)) &&
+      (item.permission === 'authenticated' || auth?.can?.(item.permission)),
+    ),
   })).filter((g) => g.items.length > 0)
 
   const containsSimulated = auth?.flags?.contains_simulated_data ?? true

@@ -20,6 +20,8 @@ from app.routes import (
     analytics,
     audit,
     auth,
+    companies,
+    connections,
     customers,
     fraud,
     health,
@@ -140,6 +142,8 @@ def create_app() -> FastAPI:
     api_prefix = "/api"
     app.include_router(health.router, prefix=api_prefix)
     app.include_router(auth.router, prefix=api_prefix)
+    app.include_router(companies.router, prefix=api_prefix)
+    app.include_router(connections.router, prefix=api_prefix)
     app.include_router(users.router, prefix=api_prefix)
     app.include_router(settings_routes.router, prefix=api_prefix)
     app.include_router(audit.router, prefix=api_prefix)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useFilters } from '../context/FilterContext'
@@ -8,6 +8,7 @@ import { DATE_RANGES } from '../utils/constants'
 import { ENUM_LABELS } from '../utils/labels'
 import { ICONS } from '../utils/icons'
 import ViewModeToggle from './ViewModeToggle'
+import { listCompanies } from '../services/companyService'
 
 const ANALYTICS_ROUTES = new Set([
   '/overview',
@@ -46,6 +47,13 @@ export default function Topbar({ onOpenMobile, mobileButtonRef }) {
   const [customOpen, setCustomOpen] = useState(false)
   const [customFrom, setCustomFrom] = useState(filters?.dateFrom || '')
   const [customTo, setCustomTo] = useState(filters?.dateTo || '')
+  const [companies, setCompanies] = useState([])
+  const [companyScope, setCompanyScope] = useState(localStorage.getItem('payguard_company_scope') || '')
+
+  useEffect(() => {
+    if (auth?.user?.role !== 'admin') return
+    listCompanies({ page_size: 100 }).then((data) => setCompanies(data.items || [])).catch(() => setCompanies([]))
+  }, [auth?.user?.role])
 
   const pageTitle = BREADCRUMB_TITLES[location.pathname] || 'Workspace'
   const showDateFilter = ANALYTICS_ROUTES.has(location.pathname)
@@ -102,6 +110,25 @@ export default function Topbar({ onOpenMobile, mobileButtonRef }) {
       </div>
 
       <div className="flex items-center gap-2.5 sm:gap-3">
+        {auth?.user?.role === 'admin' && (
+          <select
+            aria-label="Company scope"
+            value={companyScope}
+            onChange={(e) => {
+              const value = e.target.value
+              setCompanyScope(value)
+              if (value) localStorage.setItem('payguard_company_scope', value)
+              else localStorage.removeItem('payguard_company_scope')
+              window.location.reload()
+            }}
+            className="hidden sm:block max-w-48 px-3 py-1.5 rounded bg-card border border-border-subtle text-label-md"
+          >
+            <option value="">Viewing: All companies</option>
+            {companies.map((company) => (
+              <option key={company.company_id} value={company.company_id}>{company.company_name}</option>
+            ))}
+          </select>
+        )}
         {auth?.can?.('transactions:read') && (
           <form onSubmit={handleSearchSubmit} className="relative hidden md:flex items-center w-56 lg:w-64">
             <ICONS.search size={16} className="text-text-secondary absolute left-3 pointer-events-none" aria-hidden="true" />

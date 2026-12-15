@@ -126,7 +126,7 @@ def test_rbac_denial_matrix_phase1_routes(client: TestClient, in_memory_db: Any)
         ("GET", "/api/settings", None, {"admin": {200}, "company": {200}}),
         ("PATCH", "/api/settings", {"risk": {"medium_min": 35, "high_min": 70, "critical_min": 90}}, {"admin": {200}, "company": {403}}),
         ("PATCH", "/api/settings", {"profile": {"full_name": "Self Edited"}}, {"admin": {200}, "company": {200}}),
-        ("POST", "/api/settings/api-key/rotate", None, {"admin": {200}, "company": {403}}),
+        ("POST", "/api/connections/push-key", None, {"admin": {403}, "company": {200}}),
         ("GET", "/api/audit-logs", None, {"admin": {200}, "company": {200}}),
     ]
 
@@ -210,16 +210,14 @@ def test_settings_validation_api_key_and_audit_privacy(client: TestClient, in_me
     assert bad.json()["error"]["code"] == "VALIDATION_ERROR"
     assert bad.json()["error"]["details"]
 
-    # Rotate API key -> returns plaintext once; never in GET /settings or audit logs
-    rot = client.post("/api/settings/api-key/rotate", headers=admin_headers)
+    # Create per-company push key -> shown once; never in GET /settings or audit logs
+    rot = client.post("/api/connections/push-key", headers=comp_headers)
     assert rot.status_code == 200
-    raw_key = rot.json()["api_key"]
-    assert raw_key.startswith("pg_demo_")
+    raw_key = rot.json()["key"]
+    assert raw_key.startswith("pg_")
 
     get_admin = client.get("/api/settings", headers=admin_headers).json()
     assert raw_key not in str(get_admin)
-    assert "hash" not in get_admin["global_settings"]["api_key"]
-    assert get_admin["global_settings"]["api_key"]["last4"] == raw_key[-4:]
 
     get_comp = client.get("/api/settings", headers=comp_headers).json()
     assert "api_key" not in get_comp["global_settings"]

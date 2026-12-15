@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import re
 import uuid
@@ -64,6 +65,13 @@ HEADER_ALIASES = {
     "reason": "failure_reason",
     "fail_reason": "failure_reason",
     "fraud": "is_fraud",
+    "payment_date": "transaction_time",
+    "paid_at": "transaction_time",
+    "date": "transaction_time",
+    "value": "transaction_amount",
+    "amount_inr": "transaction_amount",
+    "order_id": "transaction_id",
+    "payment_id": "transaction_id",
 }
 
 PAYMENT_METHOD_ALIASES = {
@@ -81,12 +89,21 @@ PAYMENT_METHOD_ALIASES = {
 }
 
 REQUIRED_COLUMNS = {
-    "transaction_id",
-    "customer_id",
     "transaction_amount",
     "transaction_time",
-    "payment_method",
     "transaction_status",
+}
+
+STATUS_ALIASES = {
+    "SUCCESS": "SUCCESS",
+    "PAID": "SUCCESS",
+    "COMPLETED": "SUCCESS",
+    "WENT_THROUGH": "SUCCESS",
+    "FAILED": "FAILED",
+    "DECLINED": "FAILED",
+    "PENDING": "PENDING",
+    "IN_PROGRESS": "PENDING",
+    "AUTHORIZED": "PENDING",
 }
 
 VALID_STATUSES = {s.value for s in TransactionStatus}
@@ -273,6 +290,15 @@ def process_staged_csv(
         for row_num, row in candidate_rows:
             try:
                 txn_id = (row.get("transaction_id") or "").strip()
+                if not txn_id:
+                    canonical = "|".join([
+                        str(row.get("transaction_time") or ""),
+                        str(row.get("transaction_amount") or ""),
+                        str(row.get("merchant_id") or row.get("merchant_name") or ""),
+                        str(row.get("customer_id") or ""),
+                        str(row.get("transaction_status") or ""),
+                    ])
+                    txn_id = f"TXN-IMP-{hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:12].upper()}"
                 if not ID_PATTERN.fullmatch(txn_id):
                     raise ValueError("transaction_id must match ^[A-Za-z0-9._:-]{1,64}$")
 
@@ -282,6 +308,8 @@ def process_staged_csv(
                 seen_in_file.add(txn_id)
 
                 cust_id = (row.get("customer_id") or "").strip()
+                if not cust_id:
+                    cust_id = f"CUST-IMP-{hashlib.sha256(txn_id.encode('utf-8')).hexdigest()[:10].upper()}"
                 if not ID_PATTERN.fullmatch(cust_id):
                     raise ValueError("customer_id is invalid")
 
@@ -297,12 +325,13 @@ def process_staged_csv(
                 if assumed_ist:
                     naive_ist_count += 1
 
-                method_raw = (row.get("payment_method") or "").strip().lower()
+                method_raw = (row.get("payment_method") or "upi").strip().lower()
                 method = PAYMENT_METHOD_ALIASES.get(method_raw, method_raw.upper().replace(" ", "_"))
                 if method not in PAYMENT_METHOD_ALIASES.values():
                     raise ValueError(f"Unsupported payment_method '{row.get('payment_method')}'")
 
-                status = (row.get("transaction_status") or "").strip().upper()
+                status_raw = (row.get("transaction_status") or "").strip().upper().replace(" ", "_")
+                status = STATUS_ALIASES.get(status_raw, status_raw)
                 if status not in VALID_STATUSES:
                     raise ValueError(f"Unsupported transaction_status '{row.get('transaction_status')}'")
 

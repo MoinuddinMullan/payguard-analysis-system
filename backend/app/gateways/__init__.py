@@ -1,0 +1,1 @@
+"""Registered payment gateway adapters."""

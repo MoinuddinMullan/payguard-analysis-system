@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import AuthLayout from '../layouts/AuthLayout'
 import { useAuth } from '../context/AuthContext'
 import { ICONS } from '../utils/icons'
@@ -24,8 +24,8 @@ export default function SignIn() {
     e.preventDefault()
     setError('')
     const trimmedEmail = email.trim()
-    if (!trimmedEmail || !trimmedEmail.includes('@') || password.length < 8) {
-      setError('Please enter a valid corporate email and password (min 8 characters).')
+    if (!trimmedEmail || password.length < 8) {
+      setError('Please enter a company name and password (min 8 characters).')
       return
     }
     setBusy(true)
@@ -48,7 +48,7 @@ export default function SignIn() {
             : 'Too many login attempts. Please wait and try again.',
         )
       } else if (err?.status === 401) {
-        setError('Email or password is incorrect.')
+        setError('Invalid company name or password.')
       } else if (err?.code === 'NETWORK_ERROR') {
         setError('Could not reach PayGuard. Check that the server is running.')
       } else {
@@ -104,17 +104,18 @@ export default function SignIn() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md" noValidate>
             <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-text-primary">Work Email</span>
+              <span className="font-label text-label-md text-text-primary">Company name</span>
               <input
-                type="email"
+                type="text"
                 name="email"
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
+                placeholder="Company name"
                 required
                 className="w-full px-3.5 py-2.5 rounded bg-card border border-border-subtle text-body-md text-text-primary placeholder:text-text-secondary focus:border-border-active focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-deep"
               />
+              <span className="text-body-sm text-text-secondary">Admins: use your admin username.</span>
             </label>
 
             <div className="flex flex-col gap-1.5">
@@ -171,6 +172,8 @@ export default function SignIn() {
             >
               {busy ? 'Signing in…' : 'Sign In'}
             </button>
+
+            <Link to="/register" className="text-center text-body-sm text-primary-deep">New here? Create a company account</Link>
 
             {import.meta.env.DEV && (
               <div className="pt-4 border-t border-border-subtle flex items-center justify-between text-body-sm">

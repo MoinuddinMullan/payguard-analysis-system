@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { login as loginApi, logout as logoutApi, me } from '../services/authService'
+import { login as loginApi, logout as logoutApi, me, register as registerApi } from '../services/authService'
 
 const AuthContext = createContext(null)
 
@@ -53,6 +53,16 @@ export function AuthProvider({ children }) {
     return flagsResult
   }
 
+  async function register(companyName, password, confirmPassword) {
+    const result = await registerApi(companyName, password, confirmPassword)
+    setUser(result.user)
+    setPermissions([])
+    const flagsResult = await me()
+    setPermissions(flagsResult.permissions || [])
+    setFlags(flagsResult)
+    return flagsResult
+  }
+
   async function logout() {
     try {
       await logoutApi()
@@ -74,6 +84,7 @@ export function AuthProvider({ children }) {
       loading,
       can: (permission) => permissions.includes(permission),
       login,
+      register,
       logout,
       refreshMe,
     }),

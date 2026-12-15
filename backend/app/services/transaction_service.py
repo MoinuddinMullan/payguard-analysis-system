@@ -376,7 +376,7 @@ def ingest_single_transaction(
         "is_fraud": payload.get("is_fraud"),
         "label_source": "imported_dataset" if payload.get("is_fraud") is not None else None,
         "latest_prediction": None,
-        "data_source": DataSource.IMPORTED.value,
+        "data_source": DataSource.INGEST_API.value,
         "created_at": now,
         "updated_at": now,
     }

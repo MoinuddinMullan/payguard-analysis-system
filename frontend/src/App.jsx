@@ -13,6 +13,11 @@ import PaymentFailureIntelligence from './pages/PaymentFailureIntelligence'
 import Reports from './pages/Reports'
 import Settings from './pages/Settings'
 import SignIn from './pages/SignIn'
+import Register from './pages/Register'
+import MyData from './pages/MyData'
+import MonthlyHistory from './pages/MonthlyHistory'
+import Companies from './pages/Companies'
+import CompanyDetail from './pages/CompanyDetail'
 import TransactionExplorer from './pages/TransactionExplorer'
 import ProtectedRoute from './routes/ProtectedRoute'
 import RoleGate from './routes/RoleGate'
@@ -82,6 +87,7 @@ export default function App() {
                 <ViewModeProvider>
                   <Routes>
                   <Route path="/login" element={<SignIn />} />
+                  <Route path="/register" element={<Register />} />
 
                   <Route
                     element={
@@ -92,6 +98,10 @@ export default function App() {
                   >
                     <Route index element={<Navigate to="/overview" replace />} />
                     <Route path="/overview" element={<Overview />} />
+                    <Route path="/my-data" element={<MyData />} />
+                    <Route path="/history" element={<MonthlyHistory />} />
+                    <Route path="/companies" element={<Companies />} />
+                    <Route path="/companies/:companyId" element={<CompanyDetail />} />
                     <Route path="/transactions" element={<TransactionExplorer />} />
                     <Route
                       path="/payment-analytics"

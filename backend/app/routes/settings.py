@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, Request
 from pymongo.database import Database
 
 from app.database.mongodb import get_db
-from app.schemas.settings import ApiKeyRotateResponse, SettingsPatchRequest
+from app.schemas.settings import SettingsPatchRequest
 from app.security.permissions import require_any_permission, require_permission
-from app.security.rate_limit import client_ip, limit_endpoint
+from app.security.rate_limit import client_ip
 from app.services import settings_service
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -41,20 +41,3 @@ def patch_settings_endpoint(
     )
 
 
-@router.post(
-    "/api-key/rotate",
-    response_model=ApiKeyRotateResponse,
-    dependencies=[Depends(limit_endpoint("api_key_rotate", max_attempts=5, window_seconds=300))],
-)
-def rotate_api_key_endpoint(
-    request: Request,
-    current_user: dict[str, Any] = Depends(require_permission("settings:write")),
-    db: Database = Depends(get_db),
-) -> dict[str, Any]:
-    return settings_service.rotate_api_key(
-        db,
-        actor=current_user,
-        ip=client_ip(request),
-        user_agent=request.headers.get("user-agent"),
-        request_id=getattr(request.state, "request_id", None),
-    )

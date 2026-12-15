@@ -9,11 +9,22 @@ from pymongo.database import Database
 
 from app.database.mongodb import get_db
 from app.security.permissions import require_permission
+from app.security.tenant import TenantScope, get_tenant_scope
 from app.services import analytics_service
 from app.utils.errors import ValidationAppError
 from app.utils.filters import CommonFilters, get_common_filters, get_date_range_filters
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
+
+
+@router.get("/history")
+def history(
+    year: int = Query(default=0, ge=2000, le=2100),
+    scope: TenantScope = Depends(get_tenant_scope),
+    _current_user: dict[str, Any] = Depends(require_permission("analytics:read")),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    return analytics_service.get_monthly_history(db, company_id=scope.company_id, year=year or None)
 
 
 @router.get("/overview")

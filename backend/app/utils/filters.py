@@ -16,7 +16,7 @@ from app.services.settings_service import ensure_default_settings
 from app.utils.errors import ValidationAppError
 from app.utils.timeutils import parse_ist_date_bounds, to_iso_z
 
-VALID_RANGES = {"today", "7d", "30d", "90d", "custom"}
+VALID_RANGES = {"today", "7d", "30d", "90d", "custom", "this_month", "last_month", "ytd", "all", "month"}
 
 
 def reject_client_company_id(payload: Any) -> None:
@@ -119,6 +119,7 @@ def get_common_filters(
     range_param: str | None = Query(default=None, alias="range"),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
+    month: str | None = Query(default=None),
     payment_method: list[str] | None = Query(default=None),
     status: list[str] | None = Query(default=None),
     merchant_id: str | None = Query(default=None),
@@ -134,6 +135,11 @@ def get_common_filters(
     settings_doc = ensure_default_settings(db)
     default_range = settings_doc.get("display", {}).get("default_range", "30d")
     effective_range = (range_param or default_range or "30d").strip().lower()
+    if month:
+        if not __import__("re").fullmatch(r"\d{4}-\d{2}", month):
+            raise ValidationAppError("month must be YYYY-MM.", [{"field": "month", "message": "Format YYYY-MM"}])
+        effective_range = "month"
+        date_from = month
     if effective_range not in VALID_RANGES:
         raise ValidationAppError(
             f"Unsupported range '{effective_range}'.",
@@ -150,7 +156,7 @@ def get_common_filters(
         start_utc, end_utc, prev_start_utc, prev_end_utc = parse_ist_date_bounds(
             date_from,
             date_to,
-            range_key="custom" if (date_from or date_to) else effective_range,
+            range_key="month" if effective_range == "month" else ("custom" if (date_from or date_to) else effective_range),
         )
     except ValueError as exc:
         raise ValidationAppError(str(exc), [{"field": "date_from", "message": str(exc)}]) from exc
@@ -203,6 +209,7 @@ def get_date_range_filters(
         range_param=range_param,
         date_from=date_from,
         date_to=date_to,
+        month=None,
         payment_method=None,
         status=None,
         merchant_id=None,

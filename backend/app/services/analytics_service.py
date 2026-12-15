@@ -19,7 +19,7 @@ from app.utils.errors import NotFoundError
 from app.utils.filters import CommonFilters, build_transaction_match
 from app.utils.pagination import paginated_response, parse_sort
 from app.utils.serialization import serialize_doc
-from app.utils.timeutils import IST, ensure_utc, to_iso_z, utc_now
+from app.utils.timeutils import IST, ensure_utc, ist_now, to_iso_z, utc_now
 
 
 def _kpi(current: float | int | None, previous: float | int | None) -> dict[str, Any]:
@@ -108,6 +108,115 @@ def _risk_band_for_score(score: int | None, risk_cfg: dict[str, Any]) -> str:
     if score >= int(risk_cfg.get("medium_min", 40)):
         return RiskLevel.MEDIUM.value
     return RiskLevel.LOW.value
+
+
+def get_monthly_history(db: Database, *, company_id: str | None = None, year: int | None = None) -> dict[str, Any]:
+    """Return IST-bucketed monthly history for one company or an admin scope."""
+    txn_match: dict[str, Any] = {}
+    if company_id:
+        txn_match["company_id"] = company_id
+    txns = list(db["transactions"].find(txn_match))
+    selected_year = year or ist_now().year
+    rows: list[dict[str, Any]] = []
+    month_totals: dict[int, dict[str, Any]] = {}
+
+    for txn in txns:
+        dt = ensure_utc(txn.get("transaction_time") or utc_now()).astimezone(IST)
+        month = dt.month
+        if dt.year == selected_year:
+            bucket = month_totals.setdefault(month, {"payments": 0, "success": 0, "failed": 0, "failed_value": 0.0, "flagged": 0})
+            bucket["payments"] += 1
+            status = txn.get("transaction_status")
+            if status == TransactionStatus.SUCCESS.value:
+                bucket["success"] += 1
+            elif status == TransactionStatus.FAILED.value:
+                bucket["failed"] += 1
+                bucket["failed_value"] += float(txn.get("transaction_amount") or 0.0)
+            elif status == TransactionStatus.FLAGGED.value:
+                bucket["flagged"] += 1
+
+    case_match: dict[str, Any] = {"disposition": Disposition.CONFIRMED_FRAUD.value}
+    if company_id:
+        case_match["company_id"] = company_id
+    confirmed_txn_ids = [c.get("transaction_id") for c in db["investigation_cases"].find(case_match, {"transaction_id": 1})]
+    confirmed_by_month: dict[int, int] = {}
+    if confirmed_txn_ids:
+        c_match: dict[str, Any] = {"transaction_id": {"$in": confirmed_txn_ids}}
+        if company_id:
+            c_match["company_id"] = company_id
+        for txn in db["transactions"].find(c_match, {"transaction_time": 1}):
+            dt = ensure_utc(txn.get("transaction_time") or utc_now()).astimezone(IST)
+            if dt.year == selected_year:
+                confirmed_by_month[dt.month] = confirmed_by_month.get(dt.month, 0) + 1
+
+    for month in range(1, 13):
+        bucket = month_totals.get(month, {"payments": 0, "success": 0, "failed": 0, "failed_value": 0.0, "flagged": 0})
+        eligible = bucket["success"] + bucket["failed"]
+        success_rate = round(bucket["success"] / eligible * 100.0, 2) if eligible else None
+        rows.append({
+            "month": f"{selected_year}-{month:02d}",
+            "payments": bucket["payments"],
+            "went_through": bucket["success"],
+            "failed": bucket["failed"],
+            "success_rate": success_rate,
+            "failed_value": round(bucket["failed_value"], 2),
+            "flagged_count": bucket["flagged"],
+            "confirmed_fraud": confirmed_by_month.get(month, 0),
+        })
+
+    year_txns = [r for r in txns if ensure_utc(r.get("transaction_time") or utc_now()).astimezone(IST).year == selected_year]
+    all_time_success = sum(1 for t in txns if t.get("transaction_status") == TransactionStatus.SUCCESS.value)
+    all_time_failed = sum(1 for t in txns if t.get("transaction_status") == TransactionStatus.FAILED.value)
+    all_time_eligible = all_time_success + all_time_failed
+    ytd_success = sum(1 for t in year_txns if t.get("transaction_status") == TransactionStatus.SUCCESS.value)
+    ytd_failed = sum(1 for t in year_txns if t.get("transaction_status") == TransactionStatus.FAILED.value)
+    ytd_eligible = ytd_success + ytd_failed
+
+    now_ist = ist_now()
+    current_month = now_ist.month
+    previous_month = current_month - 1 or 12
+    this_row = month_totals.get(current_month, {"success": 0, "failed": 0})
+    prev_row = month_totals.get(previous_month, {"success": 0, "failed": 0})
+    this_eligible = this_row["success"] + this_row["failed"]
+    prev_eligible = prev_row["success"] + prev_row["failed"]
+    this_rate = round(this_row["success"] / this_eligible * 100.0, 2) if this_eligible else None
+    prev_rate = round(prev_row["success"] / prev_eligible * 100.0, 2) if prev_eligible else None
+
+    batch_match: dict[str, Any] = {"status": "COMPLETED"}
+    if company_id:
+        batch_match["company_id"] = company_id
+    uploads_by_month: dict[str, int] = {}
+    for batch in db["import_batches"].find(batch_match, {"period_from": 1, "started_at": 1}):
+        dt = batch.get("period_from") or batch.get("started_at")
+        if dt:
+            ist_dt = ensure_utc(dt).astimezone(IST)
+            key = f"{ist_dt.year}-{ist_dt.month:02d}"
+            uploads_by_month[key] = uploads_by_month.get(key, 0) + 1
+
+    missing_months = [r["month"] for r in rows if r["payments"] == 0]
+    return {
+        "year": selected_year,
+        "months": rows,
+        "year_to_date": {
+            "payments": len(year_txns),
+            "went_through": ytd_success,
+            "failed": ytd_failed,
+            "success_rate": round(ytd_success / ytd_eligible * 100.0, 2) if ytd_eligible else None,
+        },
+        "all_time": {
+            "payments": len(txns),
+            "went_through": all_time_success,
+            "failed": all_time_failed,
+            "success_rate": round(all_time_success / all_time_eligible * 100.0, 2) if all_time_eligible else None,
+        },
+        "previous_month_comparison": {
+            "current_success_rate": this_rate,
+            "previous_success_rate": prev_rate,
+            "delta_percentage_points": round(this_rate - prev_rate, 2) if this_rate is not None and prev_rate is not None else None,
+        },
+        "uploads_by_month": uploads_by_month,
+        "missing_months": missing_months,
+    }
 
 
 def get_overview_analytics(db: Database, filters: CommonFilters, current_user: dict[str, Any]) -> dict[str, Any]:
@@ -1239,7 +1348,7 @@ def get_merchant_detail(db: Database, merchant_id: str, filters: CommonFilters) 
     txn_ids = []
     for t in txns:
         txn_ids.append(t["transaction_id"])
-        ist_day = ensure_utc(t["transaction_time"]).astimezone(IST).strftime("%Y-%m-%d")
+        ist_day = ensure_utc(t.get("transaction_time") or utc_now()).astimezone(IST).strftime("%Y-%m-%d")
         d = daily.setdefault(ist_day, {"date": ist_day, "successful": 0, "failed": 0, "total": 0})
         d["total"] += 1
         st = t.get("transaction_status")
