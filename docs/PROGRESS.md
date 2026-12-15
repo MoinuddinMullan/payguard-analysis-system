@@ -1,6 +1,6 @@
 # PayGuard build progress
 
-Last updated: 2026-12-15 22:21 IST
+Last updated: 2026-12-15 22:26 IST
 
 | Phase | Status | Gate evidence (commands → result) | Commit |
 |---|---|---|---|
@@ -22,6 +22,7 @@ Last updated: 2026-12-15 22:21 IST
 ## Latest verification
 - Fixed the Fraud Detection JSX parse error and corrected the company risk notice's role reference in Investigation Center. `frontend/npm run check` → ESLint passed, 7 Vitest files / 26 tests passed, and Vite production build succeeded (with the existing large-chunk advisory).
 - Registration validation now catches passwords containing the normalized company name before submitting and displays backend validation details instead of the generic request error. `frontend/npm run check` → ESLint passed, 8 Vitest files / 28 tests passed, and Vite production build succeeded (with the existing large-chunk advisory).
+- Created `dataset/sample/synthetic_test_transactions_10000.csv` for company CSV-import testing; importer schema and all 10,000 rows validated, with 8,588 SUCCESS, 1,190 FAILED, 222 PENDING, 150 explicitly tagged unusual-pattern rows in the first 500, and no fraud labels. The raw synthetic dataset is intentionally not committed.
 
 ## Deviations from spec/mockups (reference D-xx)
 - All `D-01` through `D-32` from `PayGuard_Antigravity_Master_Prompt.md §2` apply.
