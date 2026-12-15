@@ -1,6 +1,6 @@
 # PayGuard build progress
 
-Last updated: 2026-12-15 20:34 IST
+Last updated: 2026-12-15 22:21 IST
 
 | Phase | Status | Gate evidence (commands → result) | Commit |
 |---|---|---|---|
@@ -21,6 +21,7 @@ Last updated: 2026-12-15 20:34 IST
 
 ## Latest verification
 - Fixed the Fraud Detection JSX parse error and corrected the company risk notice's role reference in Investigation Center. `frontend/npm run check` → ESLint passed, 7 Vitest files / 26 tests passed, and Vite production build succeeded (with the existing large-chunk advisory).
+- Registration validation now catches passwords containing the normalized company name before submitting and displays backend validation details instead of the generic request error. `frontend/npm run check` → ESLint passed, 8 Vitest files / 28 tests passed, and Vite production build succeeded (with the existing large-chunk advisory).
 
 ## Deviations from spec/mockups (reference D-xx)
 - All `D-01` through `D-32` from `PayGuard_Antigravity_Master_Prompt.md §2` apply.

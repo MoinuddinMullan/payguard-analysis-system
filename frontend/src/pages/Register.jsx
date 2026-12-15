@@ -14,11 +14,22 @@ export default function Register() {
     event.preventEvent?.()
     event.preventDefault()
     setError('')
+    const normalizedCompanyName = companyName.trim().replace(/\s+/g, ' ')
+    if (normalizedCompanyName && password.toLowerCase().includes(normalizedCompanyName.toLowerCase())) {
+      setError('Choose a password that does not contain your company name.')
+      return
+    }
+
     try {
       await auth.register(companyName, password, confirmPassword)
       navigate('/overview')
     } catch (err) {
-      setError(err.message || 'Unable to create your company account.')
+      const validationMessage = err.details?.find((detail) => typeof detail?.message === 'string')?.message
+      setError(
+        validationMessage?.replace(/^Value error,\s*/, '') ||
+          err.message ||
+          'Unable to create your company account.',
+      )
     }
   }
 
