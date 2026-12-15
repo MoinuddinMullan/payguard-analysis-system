@@ -10,11 +10,6 @@ export async function updateSettings(payload) {
   return data
 }
 
-export async function rotateApiKey() {
-  const { data } = await api.post('/settings/api-key/rotate')
-  return data
-}
-
 export async function listAuditLogs(params = {}, signal) {
   const { data } = await api.get('/audit-logs', { params, signal })
   return data
@@ -23,6 +18,5 @@ export async function listAuditLogs(params = {}, signal) {
 export const settingsService = {
   getSettings,
   updateSettings,
-  rotateApiKey,
   listAuditLogs,
 }

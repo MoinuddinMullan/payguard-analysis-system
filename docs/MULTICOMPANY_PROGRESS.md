@@ -11,7 +11,7 @@ Track progress across phases `M0`–`M8`. A phase is marked `done` only after it
 | M4 History and periods | `done` | `pytest tests/unit/test_multicompany_m4.py -q`: **1 passed** · IST month-boundary history and `this_month`/`month`/unknown-range behavior verified. |
 | M5 Admin backend | `done` | `pytest tests/unit/test_multicompany_m5.py -q`: **1 passed** · company overview/list/detail, masked connections, pause/reactivate, reset-password, and push/gateway controls implemented. |
 | M6 Frontend | `done` | `npm run check`: ESLint green, Vitest **26 passed**, Vite build green (`320.64 kB` gzip) · routes/pages for register, My data, history, companies and company detail added. |
-| M7 Cleanup | `pending` | — |
+| M7 Cleanup | `done` | `CLEANUP_REPORT.md` created · `knip` identified `src/App.css` plus unused exports · dependency/tool references checked · proven unused `App.css` deleted · retired global-key UI removed · all gates rerun after cleanup. |
 | M8 Full QA and docs | `pending` | — |
 
 ---

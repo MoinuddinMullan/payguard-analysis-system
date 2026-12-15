@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import ConfirmDialog from '../components/ConfirmDialog'
 import DataTable from '../components/DataTable'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
@@ -19,7 +18,6 @@ import { authService } from '../services/authService'
 import { settingsService } from '../services/settingsService'
 import { userService } from '../services/userService'
 import { NOTIFICATION_CATEGORY_VALUES, ROLE_VALUES } from '../utils/constants'
-import { formatIST } from '../utils/format'
 import { ICONS } from '../utils/icons'
 import { getEnumLabel, plainTextCleanup } from '../utils/labels'
 
@@ -37,8 +35,6 @@ const ME_SECTIONS = [
 
 const WORKSPACE_SECTIONS = [
   { id: 'thresholds', label: 'Risk levels' },
-  { id: 'users', label: 'Team', adminOnly: true },
-  { id: 'api', label: 'Connect another system', adminOnly: true },
   { id: 'audit', label: 'Activity history' },
 ]
 
@@ -75,10 +71,6 @@ export default function Settings() {
   const [defaultRange, setDefaultRange] = useState('30d')
   const [fieldErrors, setFieldErrors] = useState({})
   const [globalBusy, setGlobalBusy] = useState(false)
-
-  const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false)
-  const [rotateBusy, setRotateBusy] = useState(false)
-  const [plaintextKeyModal, setPlaintextKeyModal] = useState(null)
 
   const [usersList, setUsersList] = useState({ items: [], page: 1, total: 0, total_pages: 1 })
   const [usersPage, setUsersPage] = useState(1)
@@ -240,20 +232,6 @@ export default function Settings() {
     }
   }
 
-  async function handleRotateApiKey() {
-    setRotateBusy(true)
-    try {
-      const res = await settingsService.rotateApiKey()
-      setPlaintextKeyModal(res)
-      setRotateConfirmOpen(false)
-      await Promise.all([loadSettings(), loadAudit()])
-    } catch (err) {
-      addToast(err.message || 'API key rotation failed', 'error')
-    } finally {
-      setRotateBusy(false)
-    }
-  }
-
   async function handleCreateUser(e) {
     e.preventDefault()
     setUserBusy(true)
@@ -280,7 +258,6 @@ export default function Settings() {
   }
 
   const visibleWorkspace = WORKSPACE_SECTIONS.filter((s) => !s.adminOnly || canManageUsers)
-  const apiKeyMeta = settingsData?.global_settings?.api_key
 
   const auditColumns = [
     {
@@ -815,39 +792,6 @@ export default function Settings() {
                 </form>
               )}
 
-              {activeSection === 'api' && canManageUsers && (
-                <section className="bg-card border border-border-subtle rounded-md p-gutter-lg shadow-[0_1px_2px_rgba(36,59,58,0.04)] flex flex-col gap-3">
-                  <h2 className="font-headline text-headline-md text-text-primary">Connect another system</h2>
-                  <p className="text-body-sm text-text-secondary">
-                    Demo key for sending sample payments from another app. Not connected to any real bank.
-                  </p>
-                  <div className="p-3.5 rounded bg-card-elevated border border-border-subtle flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-label text-label-md text-text-primary block">
-                        {isDetailed ? 'Demo Ingestion API Key' : 'System connection key'}
-                      </span>
-                      <span className="font-mono text-mono-sm text-text-secondary">
-                        {apiKeyMeta?.configured
-                          ? `${apiKeyMeta.prefix || 'pg_demo_'}••••••••••••••••${apiKeyMeta.last4 || ''}`
-                          : 'Not yet created'}
-                      </span>
-                      {apiKeyMeta?.rotated_at && (
-                        <span className="text-label-sm text-text-secondary block mt-0.5">
-                          Last updated {isDetailed ? formatIST(apiKeyMeta.rotated_at) : 'earlier'}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setRotateConfirmOpen(true)}
-                      className="px-3.5 py-2 rounded bg-danger-tint text-on-danger-tint font-label text-label-md hover:opacity-90"
-                    >
-                      Create new key
-                    </button>
-                  </div>
-                </section>
-              )}
-
               {activeSection === 'audit' && (
                 <section className="flex flex-col gap-3">
                   <div className="bg-card border border-border-subtle rounded-md px-gutter-lg py-4 flex items-center justify-between">
@@ -878,54 +822,6 @@ export default function Settings() {
         </>
       )}
 
-      <ConfirmDialog
-        open={rotateConfirmOpen}
-        title="Create new connection key"
-        message="Making a new key stops the old key from working right away. Copy the new key immediately because it is shown once."
-        confirmLabel="Create new key"
-        tone="danger"
-        busy={rotateBusy}
-        onCancel={() => setRotateConfirmOpen(false)}
-        onConfirm={handleRotateApiKey}
-      />
-
-      {plaintextKeyModal && (
-        <div
-          className="fixed inset-0 z-50 bg-primary-deep/40 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="New connection key"
-        >
-          <div className="bg-card border border-border-subtle rounded-lg p-gutter-lg max-w-lg w-full shadow-xl flex flex-col gap-4">
-            <h3 className="font-headline text-headline-md text-text-primary">Your new connection key</h3>
-            <p className="text-body-sm text-on-warning-tint bg-warning-tint/60 p-2.5 rounded">
-              Copy this key now. We keep only a safe scrambled check, so it will not be shown again.
-            </p>
-            <div className="p-3 rounded bg-surface border border-border-subtle font-mono text-mono-sm break-all select-all text-text-primary">
-              {plaintextKeyModal.api_key}
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(plaintextKeyModal.api_key)
-                  addToast('Copied connection key', 'success')
-                }}
-                className="px-3.5 py-2 rounded bg-card border border-border-subtle font-label text-label-md"
-              >
-                Copy key
-              </button>
-              <button
-                type="button"
-                onClick={() => setPlaintextKeyModal(null)}
-                className="px-4 py-2 rounded bg-primary-deep text-on-primary-deep font-label text-label-md"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
